@@ -143,6 +143,28 @@ static int SDLCALL test_set_get_int(void* arg) {
     // Missing key returns default.
     TEST(INI_GetInt(ini, "Numbers", "missing", -1) == -1, "missing key returns default");
 
+    // Trailing junk returns default.
+    INI_SetString(ini, "Numbers", "junk", "12abc");
+    TEST(INI_GetInt(ini, "Numbers", "junk", 7) == 7, "int with trailing junk returns default");
+
+    // Surrounding whitespace is allowed.
+    INI_SetString(ini, "Numbers", "spaced", " 12 ");
+    TEST(INI_GetInt(ini, "Numbers", "spaced", 0) == 12, "int with surrounding whitespace");
+
+    // Range limits parse; values past them return default.
+    INI_SetString(ini, "Numbers", "max", "9223372036854775807");
+    TEST(INI_GetInt(ini, "Numbers", "max", 0) == SDL_MAX_SINT64, "int parse INT64_MAX");
+    INI_SetString(ini, "Numbers", "min", "-9223372036854775808");
+    TEST(INI_GetInt(ini, "Numbers", "min", 0) == SDL_MIN_SINT64, "int parse INT64_MIN");
+    INI_SetString(ini, "Numbers", "hexmax", "0x7FFFFFFFFFFFFFFF");
+    TEST(INI_GetInt(ini, "Numbers", "hexmax", 0) == SDL_MAX_SINT64, "int parse hex INT64_MAX");
+    INI_SetString(ini, "Numbers", "overflow", "99999999999999999999");
+    TEST(INI_GetInt(ini, "Numbers", "overflow", 5) == 5, "int overflow returns default");
+    INI_SetString(ini, "Numbers", "underflow", "-9223372036854775809");
+    TEST(INI_GetInt(ini, "Numbers", "underflow", 5) == 5, "int underflow returns default");
+    INI_SetString(ini, "Numbers", "hexoverflow", "0x8000000000000000");
+    TEST(INI_GetInt(ini, "Numbers", "hexoverflow", 5) == 5, "int hex overflow returns default");
+
     INI_Destroy(ini);
     return TEST_COMPLETED;
 }
@@ -188,6 +210,14 @@ static int SDLCALL test_set_get_float(void* arg) {
     INI_SetString(ini, "Physics", "bad", "xyz");
     TEST(INI_GetFloat(ini, "Physics", "bad", -1.0f) == -1.0f, "non-numeric float returns default");
 
+    // Trailing junk and out-of-range values return default.
+    INI_SetString(ini, "Physics", "junk", "1.5x");
+    TEST(INI_GetFloat(ini, "Physics", "junk", -1.0f) == -1.0f, "float with trailing junk returns default");
+    INI_SetString(ini, "Physics", "huge", "1e999");
+    TEST(INI_GetFloat(ini, "Physics", "huge", -1.0f) == -1.0f, "float overflow returns default");
+    INI_SetString(ini, "Physics", "spaced", " 2.5 ");
+    TEST(INI_GetFloat(ini, "Physics", "spaced", 0.0f) == 2.5f, "float with surrounding whitespace");
+
     INI_Destroy(ini);
     return TEST_COMPLETED;
 }
@@ -208,6 +238,12 @@ static int SDLCALL test_set_get_double(void* arg) {
     // Non-numeric
     INI_SetString(ini, "Physics", "bad", "xyz");
     TEST(INI_GetDouble(ini, "Physics", "bad", -1.0) == -1.0, "non-numeric double returns default");
+
+    // Trailing junk and out-of-range values return default.
+    INI_SetString(ini, "Physics", "junk", "2.5e3abc");
+    TEST(INI_GetDouble(ini, "Physics", "junk", -1.0) == -1.0, "double with trailing junk returns default");
+    INI_SetString(ini, "Physics", "huge", "1e999");
+    TEST(INI_GetDouble(ini, "Physics", "huge", -1.0) == -1.0, "double overflow returns default");
 
     // Missing key
     TEST(INI_GetDouble(ini, "Physics", "missing", 42.5) == 42.5, "missing key returns default");

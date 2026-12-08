@@ -287,11 +287,16 @@ const char* INI_GetString(const SDL_ini* ini, const char* section, const char* k
 /**
  * Get a signed 64-bit integer value from the INI.
  *
+ * Accepts an optionally signed decimal or 0x-prefixed hexadecimal number;
+ * surrounding whitespace is ignored. Values with trailing characters (such as
+ * "12abc") or outside the Sint64 range return default_value.
+ *
  * \param ini the SDL_ini to query.
  * \param section section name (NULL or "" for the global section).
  * \param key the key to look up.
- * \param default_value returned when the key is not found.
- * \returns the parsed value, or default_value if not found.
+ * \param default_value returned when the key is not found, the value does not
+ *                      parse completely, or the value is out of range.
+ * \returns the parsed value, or default_value if not found or invalid.
  * \see INI_GetString()
  */
 Sint64 INI_GetInt(const SDL_ini* ini, const char* section, const char* key, Sint64 default_value);
@@ -312,11 +317,15 @@ Uint32 INI_GetUint32(const SDL_ini* ini, const char* section, const char* key, U
 /**
  * Get a floating-point value from the INI.
  *
+ * Values with trailing characters, or that overflow a double, return
+ * default_value.
+ *
  * \param ini the SDL_ini to query.
  * \param section section name (NULL or "" for the global section).
  * \param key the key to look up.
- * \param default_value returned when the key is not found.
- * \returns the parsed value, or default_value if not found.
+ * \param default_value returned when the key is not found, the value does not
+ *                      parse completely, or the value is out of range.
+ * \returns the parsed value, or default_value if not found or invalid.
  * \see INI_GetString()
  */
 float INI_GetFloat(const SDL_ini* ini, const char* section, const char* key, float default_value);
@@ -324,11 +333,15 @@ float INI_GetFloat(const SDL_ini* ini, const char* section, const char* key, flo
 /**
  * Get a double-precision floating-point value from the INI.
  *
+ * Values with trailing characters, or that overflow a double, return
+ * default_value.
+ *
  * \param ini the SDL_ini to query.
  * \param section section name (NULL or "" for the global section).
  * \param key the key to look up.
- * \param default_value returned when the key is not found.
- * \returns the parsed value, or default_value if not found.
+ * \param default_value returned when the key is not found, the value does not
+ *                      parse completely, or the value is out of range.
+ * \returns the parsed value, or default_value if not found or invalid.
  * \see INI_GetString()
  */
 double INI_GetDouble(const SDL_ini* ini, const char* section, const char* key, double default_value);
@@ -1954,6 +1967,25 @@ void INI_SetDirty(SDL_ini* ini, bool dirty) {
     }
 }
 
+/**
+ * Check that a numeric parse consumed the whole value.
+ *
+ * Only trailing whitespace may follow the parsed number.
+ *
+ * \returns true if the number was parsed and nothing else follows it.
+ *
+ * \internal
+ */
+static bool INI__parsed_fully(const char* str, const char* endp) {
+    if (endp == NULL || endp == str) {
+        return false; // no digits parsed
+    }
+    while (SDL_isspace((unsigned char)*endp)) {
+        ++endp;
+    }
+    return *endp == '\0';
+}
+
 Sint64 INI_GetInt(const SDL_ini* ini, const char* section, const char* key, Sint64 default_value) {
     const char* str = INI_GetString(ini, section, key, NULL);
     if (!str) {
@@ -1962,7 +1994,7 @@ Sint64 INI_GetInt(const SDL_ini* ini, const char* section, const char* key, Sint
     // Detect a 0x/0X prefix for hex; otherwise parse base 10 so a leading
     // zero ("010") is decimal 10, not octal 8.
     const char* p = str;
-    while (*p == ' ' || *p == '\t') {
+    while (SDL_isspace((unsigned char)*p)) {
         ++p;
     }
     if (*p == '+' || *p == '-') {
@@ -1971,8 +2003,22 @@ Sint64 INI_GetInt(const SDL_ini* ini, const char* section, const char* key, Sint
     int base = (p[0] == '0' && (p[1] == 'x' || p[1] == 'X')) ? 16 : 10;
     char* endp = NULL;
     Sint64 val = SDL_strtoll(str, &endp, base);
-    if (endp == str) {
-        return default_value; // no digits parsed
+    if (!INI__parsed_fully(str, endp)) {
+        return default_value;
+    }
+    // SDL_strtoll clamps on overflow, so a clamped result is only valid if
+    // its digits match the text exactly.
+    if (val == SDL_MAX_SINT64 || val == SDL_MIN_SINT64) {
+        const char* digits = (base == 16) ? p + 2 : p;
+        while (*digits == '0' && digits + 1 < endp) {
+            ++digits;
+        }
+        Uint64 mag = (val < 0) ? (Uint64)0 - (Uint64)val : (Uint64)val;
+        char buf[32];
+        int len = SDL_snprintf(buf, sizeof(buf), (base == 16) ? "%" SDL_PRIx64 : "%" SDL_PRIu64, mag);
+        if (len != (int)(endp - digits) || SDL_strncasecmp(buf, digits, (size_t)len) != 0) {
+            return default_value; // out of range
+        }
     }
     return val;
 }
@@ -1986,14 +2032,33 @@ Uint32 INI_GetUint32(const SDL_ini* ini, const char* section, const char* key, U
     return (Uint32)val;
 }
 
-double INI_GetDouble(const SDL_ini* ini, const char* section, const char* key, double default_value) {
-    const char* str = INI_GetString(ini, section, key, NULL);
+/**
+ * Parse a double, rejecting trailing junk and out-of-range values.
+ *
+ * \returns true and sets *out on success.
+ *
+ * \internal
+ */
+static bool INI__parse_double(const char* str, double* out) {
     if (!str) {
-        return default_value;
+        return false;
     }
     char* endp = NULL;
     double val = SDL_strtod(str, &endp);
-    if (endp == str) {
+    if (!INI__parsed_fully(str, endp)) {
+        return false;
+    }
+    // Overflow yields infinity; only accept it when written explicitly.
+    if (SDL_isinf(val) && !SDL_strcasestr(str, "inf")) {
+        return false;
+    }
+    *out = val;
+    return true;
+}
+
+double INI_GetDouble(const SDL_ini* ini, const char* section, const char* key, double default_value) {
+    double val;
+    if (!INI__parse_double(INI_GetString(ini, section, key, NULL), &val)) {
         return default_value;
     }
     return val;
