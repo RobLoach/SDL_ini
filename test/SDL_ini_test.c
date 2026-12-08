@@ -1541,7 +1541,103 @@ static int SDLCALL test_pref(void* arg) {
         }
         SDL_free(pref);
     }
+    return TEST_COMPLETED;
+}
 
+// A write-only stream that accepts `limit` bytes, then fails.
+typedef struct {
+    size_t limit;
+    size_t written;
+    bool fail_close;
+    int closed;
+} FailingIO;
+
+static size_t SDLCALL failing_write(void* userdata, const void* ptr, size_t size, SDL_IOStatus* status) {
+    (void)ptr;
+    FailingIO* f = (FailingIO*)userdata;
+    size_t room = f->limit - f->written;
+    size_t n = size < room ? size : room;
+    f->written += n;
+    if (n < size) {
+        *status = SDL_IO_STATUS_ERROR;
+    }
+    return n;
+}
+
+static bool SDLCALL failing_close(void* userdata) {
+    FailingIO* f = (FailingIO*)userdata;
+    f->closed++;
+    return f->fail_close ? SDL_SetError("failing_close") : true;
+}
+
+static SDL_IOStream* open_failing_io(FailingIO* f) {
+    SDL_IOStreamInterface iface;
+    SDL_INIT_INTERFACE(&iface);
+    iface.write = failing_write;
+    iface.close = failing_close;
+    return SDL_OpenIO(&iface, f);
+}
+
+static int SDLCALL test_save_write_failure(void* arg) {
+    (void)arg;
+
+    SDL_ini* ini = INI_Create();
+    INI_SetString(ini, NULL, "app", "test");
+    INI_SetString(ini, "Video", "title", " quoted ");
+    INI_SetInt(ini, "Audio", "volume", 85);
+    TEST(INI_IsDirty(ini) == true, "dirty before save");
+
+    // Fail at several byte offsets, including mid-line and immediately.
+    const size_t limits[] = {0, 5, 20, 40};
+    for (size_t i = 0; i < SDL_arraysize(limits); ++i) {
+        FailingIO f = {limits[i], 0, false, 0};
+        SDL_IOStream* io = open_failing_io(&f);
+        TEST(io != NULL, "open failing stream");
+        if (!io) {
+            continue;
+        }
+        SDL_ClearError();
+        TEST(INI_Save_IO(ini, io, false) == false, "INI_Save_IO fails on short write");
+        TEST(SDL_GetError()[0] != '\0', "error set on short write");
+        TEST(INI_IsDirty(ini) == true, "still dirty after failed write");
+        TEST(f.closed == 0, "stream left open when closeio is false");
+        SDL_CloseIO(io);
+    }
+
+    // Failed write with closeio still closes the stream.
+    {
+        FailingIO f = {10, 0, false, 0};
+        SDL_IOStream* io = open_failing_io(&f);
+        TEST(INI_Save_IO(ini, io, true) == false, "INI_Save_IO(closeio) fails on short write");
+        TEST(INI_IsDirty(ini) == true, "still dirty after failed write with closeio");
+        TEST(f.closed == 1, "stream closed on failure when closeio is true");
+    }
+
+    // All writes succeed but close fails.
+    {
+        FailingIO f = {SDL_SIZE_MAX, 0, true, 0};
+        SDL_IOStream* io = open_failing_io(&f);
+        TEST(INI_Save_IO(ini, io, true) == false, "INI_Save_IO fails when close fails");
+        TEST(INI_IsDirty(ini) == true, "still dirty after failed close");
+        TEST(f.closed == 1, "stream closed once");
+    }
+
+    // INI_SaveString never clears the dirty flag.
+    char* str = INI_SaveString(ini);
+    TEST(str != NULL, "INI_SaveString succeeds");
+    SDL_free(str);
+    TEST(INI_IsDirty(ini) == true, "INI_SaveString keeps dirty flag");
+
+    // A successful save clears the dirty flag.
+    {
+        FailingIO f = {SDL_SIZE_MAX, 0, false, 0};
+        SDL_IOStream* io = open_failing_io(&f);
+        TEST(INI_Save_IO(ini, io, true) == true, "INI_Save_IO succeeds");
+        TEST(INI_IsDirty(ini) == false, "clean after successful save");
+        TEST(f.written > 0, "bytes were written");
+    }
+
+    INI_Destroy(ini);
     return TEST_COMPLETED;
 }
 
@@ -1815,6 +1911,7 @@ static const SDLTest_TestCaseReference* iniTestCases[] = {
     CASE(test_save_string, "INI_SaveString round-trip"),
     CASE(test_storage, "INI_LoadStorage/INI_SaveStorage round-trip"),
     CASE(test_pref, "INI_LoadPref/INI_SavePref round-trip"),
+    CASE(test_save_write_failure, "Failed writes keep the dirty flag"),
     CASE(test_loop_utilities, "Index-based loop utilities"),
     CASE(test_clone, "INI_Clone deep copy"),
     CASE(test_global_after_named, "Global keys set after named section round-trip"),
