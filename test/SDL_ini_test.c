@@ -431,6 +431,25 @@ static int SDLCALL test_parse_edge_cases(void* arg) {
 
         INI_Destroy(ini);
     }
+
+    // Empty section headers are a parse error rather than an alias for the
+    // global section (which would reorder keys on save).
+    ini = INI_LoadString("[S]\na=1\n[]\nb=2\n");
+    TEST(ini == NULL, "empty section header fails to load");
+    TEST(SDL_strstr(SDL_GetError(), "line 3") != NULL, "empty section error names line 3");
+    INI_Destroy(ini);
+
+    ini = INI_LoadString("[   ]\nb=2\n");
+    TEST(ini == NULL, "whitespace-only section header fails to load");
+    TEST(SDL_strstr(SDL_GetError(), "line 1") != NULL, "whitespace section error names line 1");
+    INI_Destroy(ini);
+
+    // Missing closing bracket also fails with the line number.
+    ini = INI_LoadString("a=1\n[S\n");
+    TEST(ini == NULL, "unclosed section header fails to load");
+    TEST(SDL_strstr(SDL_GetError(), "line 2") != NULL, "unclosed section error names line 2");
+    INI_Destroy(ini);
+
     return TEST_COMPLETED;
 }
 
