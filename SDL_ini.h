@@ -128,6 +128,10 @@ SDL_ini* INI_Load(const char* file);
 /**
  * Load an INI from the given string.
  *
+ * Parsing fails on a malformed section header, such as one missing its
+ * closing bracket (`[name`) or one with an empty name (`[]`); the error
+ * message names the offending line number.
+ *
  * \param text the string containing the ini data.
  * \returns a new SDL_ini on success, or NULL on failure; call SDL_GetError() for more information.
  * \see INI_Load()
@@ -1077,6 +1081,16 @@ SDL_ini* INI_Load_IO(SDL_IOStream* src, bool closeio) {
             if (close) {
                 *close = '\0';
                 char* sec_name = INI__trim(trimmed + 1);
+
+                // An empty header ("[]") is malformed; treating it as the
+                // global section would move its keys above earlier sections
+                // on save and change the document's meaning.
+                if (*sec_name == '\0') {
+                    SDL_SetError("INI parse error on line %d: empty section name", line_number);
+                    INI_Destroy(ini);
+                    SDL_free(data);
+                    return NULL;
+                }
 
                 // Ensure section exists.
                 SDL_ini_section* sec = INI__get_or_create_section(ini, sec_name);
