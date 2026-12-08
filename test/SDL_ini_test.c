@@ -1773,6 +1773,71 @@ static int SDLCALL test_invalid_names(void* arg) {
     return TEST_COMPLETED;
 }
 
+static int SDLCALL test_environment_expansion(void* arg) {
+    (void)arg;
+    SDL_Environment* env = SDL_GetEnvironment();
+    SDL_SetEnvironmentVariable(env, "SDL_INI_TEST_HOST", "db.local", true);
+    SDL_SetEnvironmentVariable(env, "SDL_INI_TEST_NESTED", "${SDL_INI_TEST_HOST}", true);
+    SDL_UnsetEnvironmentVariable(env, "SDL_INI_TEST_UNSET");
+
+    SDL_ini* ini = INI_LoadString(
+        "url = ${SDL_INI_TEST_HOST}:5432\n"
+        "missing = [${SDL_INI_TEST_UNSET}]\n"
+        "nested = ${SDL_INI_TEST_NESTED}\n"
+        "escaped = $${SDL_INI_TEST_HOST}\n"
+        "malformed = ${SDL_INI_TEST_HOST\n"
+        "port = ${SDL_INI_TEST_PORT}\n");
+    TEST(ini != NULL, "load INI with ${} references");
+    if (!ini) {
+        return TEST_ABORTED;
+    }
+
+    // Off by default: values are returned literally.
+    TEST(INI_GetEnvironmentExpansion(ini) == false, "expansion disabled by default");
+    TEST_STR(INI_GetString(ini, NULL, "url", "?"), "${SDL_INI_TEST_HOST}:5432", "disabled leaves ${X} literal");
+
+    INI_SetEnvironmentExpansion(ini, true);
+    TEST(INI_GetEnvironmentExpansion(ini) == true, "expansion enabled");
+    const char* url = INI_GetString(ini, NULL, "url", "?");
+    TEST_STR(url, "db.local:5432", "enabled expands ${X}");
+    TEST(INI_GetString(ini, NULL, "url", "?") == url, "unchanged expansion keeps the same pointer");
+    TEST_STR(INI_GetString(ini, NULL, "missing", "?"), "[]", "unset variable expands to empty");
+    TEST_STR(INI_GetString(ini, NULL, "nested", "?"), "${SDL_INI_TEST_HOST}", "expansion is single pass");
+    TEST_STR(INI_GetString(ini, NULL, "escaped", "?"), "${SDL_INI_TEST_HOST}", "$${ escapes to literal ${");
+    TEST_STR(INI_GetString(ini, NULL, "malformed", "?"), "${SDL_INI_TEST_HOST", "unterminated ${ left verbatim");
+
+    // Typed getters go through INI_GetString.
+    SDL_SetEnvironmentVariable(env, "SDL_INI_TEST_PORT", "5432", true);
+    TEST(INI_GetInt(ini, NULL, "port", 0) == 5432, "GetInt expands environment variables");
+
+    // Raw values are never replaced.
+    TEST_STR(INI_GetKeyValue(ini, NULL, 0), "${SDL_INI_TEST_HOST}:5432", "GetKeyValue returns raw value");
+    char* str = INI_SaveString(ini);
+    TEST(str != NULL && SDL_strstr(str, "url = ${SDL_INI_TEST_HOST}:5432") != NULL, "save keeps ${X} literal");
+    TEST(str != NULL && SDL_strstr(str, "db.local") == NULL, "save does not write expanded values");
+    SDL_free(str);
+
+    SDL_ini* clone = INI_Clone(ini);
+    TEST(clone != NULL && INI_GetEnvironmentExpansion(clone), "clone keeps expansion setting");
+    if (clone) {
+        TEST_STR(INI_GetKeyValue(clone, NULL, 0), "${SDL_INI_TEST_HOST}:5432", "clone keeps raw value");
+        INI_Destroy(clone);
+    }
+
+    // Setting a key replaces its cached expansion.
+    INI_SetString(ini, NULL, "url", "${SDL_INI_TEST_HOST}:6543");
+    TEST_STR(INI_GetString(ini, NULL, "url", "?"), "db.local:6543", "set value is expanded again");
+
+    INI_SetEnvironmentExpansion(ini, false);
+    TEST_STR(INI_GetString(ini, NULL, "url", "?"), "${SDL_INI_TEST_HOST}:6543", "disabling returns raw value");
+
+    INI_Destroy(ini);
+    SDL_UnsetEnvironmentVariable(env, "SDL_INI_TEST_HOST");
+    SDL_UnsetEnvironmentVariable(env, "SDL_INI_TEST_NESTED");
+    SDL_UnsetEnvironmentVariable(env, "SDL_INI_TEST_PORT");
+    return TEST_COMPLETED;
+}
+
 #define CASE(fn, desc)                   \
     &(const SDLTest_TestCaseReference) { \
         fn, #fn, desc, TEST_ENABLED      \
@@ -1820,6 +1885,7 @@ static const SDLTest_TestCaseReference* iniTestCases[] = {
     CASE(test_global_after_named, "Global keys set after named section round-trip"),
     CASE(test_clone_global_after_named, "Clone keeps global keys global"),
     CASE(test_invalid_names, "Reject unsafe key/section names"),
+    CASE(test_environment_expansion, "Opt-in ${NAME} environment expansion"),
     NULL};
 
 static SDLTest_TestSuiteReference iniSuite = {

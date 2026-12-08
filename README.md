@@ -12,6 +12,7 @@ A lightweight, single-header C library for reading and writing **INI configurati
 - **Quoted Values**: Values can be wrapped in `"double quotes"` to preserve leading/trailing whitespace
 - **Globals**: A `NULL` section appears before the first `[section]`
 - **Enumeration**: Iterate through sections and keys with callbacks
+- **Environment Variables**: Opt-in `${NAME}` expansion when getting values
 
 ## Usage
 
@@ -124,6 +125,8 @@ bool INI_HasKey(const SDL_ini *ini, const char *section, const char *key);
 bool INI_HasValue(const SDL_ini *ini, const char *section, const char *key);
 bool INI_IsDirty(const SDL_ini *ini);
 void INI_SetDirty(SDL_ini *ini, bool dirty);
+void INI_SetEnvironmentExpansion(SDL_ini *ini, bool enabled);
+bool INI_GetEnvironmentExpansion(const SDL_ini *ini);
 
 // Set
 
@@ -192,6 +195,22 @@ vsync = off
 - **Quoted values** — surrounding `"double quotes"` are stripped on load and added on save when the value contains leading/trailing whitespace, is empty, or contains a character that needs escaping
 - **Escape sequences** — inside quoted values, `\n`, `\r`, `\t`, `\\` and `\"` are decoded on load (unknown escapes keep the character literally), and the same sequences are written on save
 - **Lookups** are case-insensitive for both section names and keys
+
+### Environment Variables
+
+Expansion of `${NAME}` references is **off by default**. Enable it per instance:
+
+```c
+// config.ini: database_url = ${DB_HOST}:5432
+INI_SetEnvironmentExpansion(ini, true);
+const char *url = INI_GetString(ini, "Database", "database_url", NULL);
+```
+
+- `INI_GetString()` and the typed getters expand values; `INI_GetKeyValue()`, enumeration, merging, cloning and saving always use the raw `${NAME}` text, so environment values are never written back to disk
+- Unset variables expand to an empty string, `$${` yields a literal `${`, and a `${` without `}` is left as-is
+- Expansion is a single pass: text coming from a variable is not expanded again
+
+> **Security:** only enable this for trusted INI files. Anyone who can edit the file can read any environment variable (including secrets) through the values your application exposes.
 
 ### Format Notes / Limitations
 
