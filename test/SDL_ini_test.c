@@ -797,6 +797,30 @@ static int SDLCALL test_crlf(void* arg) {
     return TEST_COMPLETED;
 }
 
+static int SDLCALL test_utf8_bom(void* arg) {
+    (void)arg;
+
+    // A leading UTF-8 BOM should be skipped so the first line parses.
+    SDL_ini* ini = INI_LoadString("\xEF\xBB\xBF[S]\nk=v\n");
+    TEST(ini != NULL, "parse BOM-prefixed input");
+    if (ini) {
+        TEST(INI_HasSection(ini, "S"), "section after BOM exists");
+        TEST_STR(INI_GetString(ini, "S", "k", "?"), "v", "key lands in section after BOM");
+        TEST(!INI_HasKey(ini, NULL, "k"), "key not in global section");
+        INI_Destroy(ini);
+    }
+
+    // A BOM before a global key should not become part of the key name.
+    ini = INI_LoadString("\xEF\xBB\xBFkey=value\n");
+    TEST(ini != NULL, "parse BOM-prefixed global key");
+    if (ini) {
+        TEST_STR(INI_GetString(ini, NULL, "key", "?"), "value", "global key after BOM");
+        INI_Destroy(ini);
+    }
+
+    return TEST_COMPLETED;
+}
+
 static int SDLCALL test_merge(void* arg) {
     (void)arg;
 
@@ -1183,6 +1207,7 @@ static const SDLTest_TestCaseReference* iniTestCases[] = {
     CASE(test_has_key, "INI_HasKey"),
     CASE(test_has_section, "INI_HasSection"),
     CASE(test_crlf, "CRLF detection and round-trip"),
+    CASE(test_utf8_bom, "Leading UTF-8 BOM is skipped"),
     CASE(test_merge, "Merge INI files"),
     CASE(test_dirty_flag, "Dirty flag tracking"),
     CASE(test_save_string, "INI_SaveString round-trip"),

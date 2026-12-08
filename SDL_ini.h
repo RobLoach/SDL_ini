@@ -1008,7 +1008,12 @@ SDL_ini* INI_Load_IO(SDL_IOStream* src, bool closeio) {
     const char* cur_section = "";
     int line_number = 1;
 
+    // Skip a UTF-8 BOM at the start of the input.
     char* line = data;
+    if (datasize >= 3 && SDL_memcmp(data, "\xEF\xBB\xBF", 3) == 0) {
+        line += 3;
+    }
+
     while (line && *line) {
         // End of Line
         char* eol = SDL_strchr(line, '\n');
