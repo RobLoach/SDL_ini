@@ -467,7 +467,11 @@ static int SDLCALL test_quoted_values(void* arg) {
         "spaced = \"  leading and trailing  \"\n"
         "empty = \"\"\n"
         "single_quote = \"only one side\n"
-        "inner_quotes = \"she said \"hi\"\"\n");
+        "inner_quotes = \"she said \"hi\"\"\n"
+        "multi = \"a\" b \"c\"\n"
+        "escaped = \"say \\\"hi\\\"\"\n"
+        "trailing_backslash = \"a\\\\\"\n"
+        "unterminated = \"abc\\\"\n");
     TEST(ini != NULL, "parse quoted INI");
 
     if (ini) {
@@ -483,6 +487,20 @@ static int SDLCALL test_quoted_values(void* arg) {
         // Empty quoted value.
         TEST_STR(INI_GetString(ini, "Quoted", "empty", "?"), "", "empty quoted value");
 
+        // Only one side quoted: kept verbatim.
+        TEST_STR(INI_GetString(ini, "Quoted", "single_quote", "?"), "\"only one side", "one-sided quote kept verbatim");
+
+        // Not a single quoted string: kept verbatim.
+        TEST_STR(INI_GetString(ini, "Quoted", "inner_quotes", "?"), "\"she said \"hi\"\"", "unescaped inner quotes kept verbatim");
+        TEST_STR(INI_GetString(ini, "Quoted", "multi", "?"), "\"a\" b \"c\"", "multiple quoted strings kept verbatim");
+
+        // Escaped quotes inside a single quoted string are decoded.
+        TEST_STR(INI_GetString(ini, "Quoted", "escaped", "?"), "say \"hi\"", "escaped inner quotes decoded");
+        TEST_STR(INI_GetString(ini, "Quoted", "trailing_backslash", "?"), "a\\", "escaped trailing backslash decoded");
+
+        // Closing quote is escaped, so the string is unterminated: kept verbatim.
+        TEST_STR(INI_GetString(ini, "Quoted", "unterminated", "?"), "\"abc\\\"", "escaped closing quote kept verbatim");
+
         INI_Destroy(ini);
     }
 
@@ -496,6 +514,8 @@ static int SDLCALL test_quoted_values(void* arg) {
     INI_SetString(ini2, "RT", "literal_quotes", "\"quoted\"");
     INI_SetString(ini2, "RT", "inner_quote", "she said \"hi\"");
     INI_SetString(ini2, "RT", "backslash", "C:\\path\\file");
+    INI_SetString(ini2, "RT", "multi_quoted", "\"a\" b \"c\"");
+    INI_SetString(ini2, "RT", "trailing_backslash", "dir\\");
 
     const char* path = "test_quoted_rt.ini";
     TEST(INI_Save(ini2, path) == true, "save quoted round-trip");
@@ -510,6 +530,8 @@ static int SDLCALL test_quoted_values(void* arg) {
         TEST_STR(INI_GetString(loaded, "RT", "literal_quotes", "?"), "\"quoted\"", "literal-quotes value round-trip");
         TEST_STR(INI_GetString(loaded, "RT", "inner_quote", "?"), "she said \"hi\"", "inner-quote value round-trip");
         TEST_STR(INI_GetString(loaded, "RT", "backslash", "?"), "C:\\path\\file", "backslash value round-trip");
+        TEST_STR(INI_GetString(loaded, "RT", "multi_quoted", "?"), "\"a\" b \"c\"", "multi-quoted value round-trip");
+        TEST_STR(INI_GetString(loaded, "RT", "trailing_backslash", "?"), "dir\\", "trailing backslash value round-trip");
         INI_Destroy(loaded);
     }
     SDL_RemovePath(path);

@@ -734,16 +734,30 @@ static void INI__unescape(char* s) {
 /**
  * Strip surrounding double quotes from a value in-place, un-escaping the contents.
  *
- * '"hello world"' becomes 'hello world'; '"a\"b"' becomes 'a"b'.
+ * '"hello world"' becomes 'hello world'; '"a\"b"' becomes 'a"b'. Only applies
+ * when the whole value is a single quoted string: '"a" b "c"' is kept verbatim.
  *
  * \returns pointer into the original buffer (does NOT allocate).
  *
  * \internal
  */
 static char* INI__unquote(char* s) {
-    size_t len = SDL_strlen(s);
-    if (len >= 2 && s[0] == '"' && s[len - 1] == '"') {
-        s[len - 1] = '\0';
+    if (s[0] != '"') {
+        return s;
+    }
+    // Find the closing quote, skipping escaped characters.
+    char* close = NULL;
+    for (char* p = s + 1; *p; ++p) {
+        if (*p == '\\' && p[1] != '\0') {
+            ++p;
+        }
+        else if (*p == '"') {
+            close = p;
+            break;
+        }
+    }
+    if (close && close[1] == '\0') {
+        *close = '\0';
         char* inner = s + 1;
         INI__unescape(inner);
         return inner;
