@@ -147,6 +147,31 @@ static int SDLCALL test_set_get_int(void* arg) {
     return TEST_COMPLETED;
 }
 
+static int SDLCALL test_get_uint32(void* arg) {
+    (void)arg;
+    SDL_ini* ini = INI_Create();
+
+    INI_SetInt(ini, "Numbers", "decimal", 42);
+    TEST(INI_GetUint32(ini, "Numbers", "decimal", 0) == 42, "uint32 parse decimal");
+
+    INI_SetString(ini, "Numbers", "hex", "0xFFFFFFFF");
+    TEST(INI_GetUint32(ini, "Numbers", "hex", 0) == SDL_MAX_UINT32, "uint32 parse max hex");
+
+    INI_SetString(ini, "Numbers", "negative", "-1");
+    TEST(INI_GetUint32(ini, "Numbers", "negative", 7) == 7, "uint32 negative returns default");
+
+    INI_SetString(ini, "Numbers", "too_big", "4294967296");
+    TEST(INI_GetUint32(ini, "Numbers", "too_big", 7) == 7, "uint32 overflow returns default");
+
+    INI_SetString(ini, "Numbers", "text", "abc");
+    TEST(INI_GetUint32(ini, "Numbers", "text", 999) == 999, "uint32 non-numeric returns default");
+
+    TEST(INI_GetUint32(ini, "Numbers", "missing", 5) == 5, "uint32 missing key returns default");
+
+    INI_Destroy(ini);
+    return TEST_COMPLETED;
+}
+
 static int SDLCALL test_set_get_float(void* arg) {
     (void)arg;
     SDL_ini* ini = INI_Create();
@@ -1267,6 +1292,7 @@ static const SDLTest_TestCaseReference* iniTestCases[] = {
     CASE(test_create_destroy, "Create and destroy lifecycle"),
     CASE(test_set_get_string, "Set/get strings, sections, defaults"),
     CASE(test_set_get_int, "Set/get and parse integers"),
+    CASE(test_get_uint32, "Get and parse unsigned 32-bit integers"),
     CASE(test_set_get_float, "Set/get and parse floats"),
     CASE(test_set_get_double, "Set/get and parse doubles"),
     CASE(test_set_get_boolean, "Set/get and parse booleans"),
