@@ -270,6 +270,146 @@ double INI_GetDouble(const SDL_ini* ini, const char* section, const char* key, d
 bool INI_GetBoolean(const SDL_ini* ini, const char* section, const char* key, bool default_value);
 
 /**
+ * Get a keycode from the INI, stored by its key name (such as "Space").
+ *
+ * \param ini the SDL_ini to query.
+ * \param section section name (NULL or "" for the global section).
+ * \param key the key to look up.
+ * \param default_value returned when the key is not found, or its value is
+ *                      not a name SDL_GetKeyFromName() recognises.
+ * \returns the parsed keycode, or default_value if not found.
+ * \see INI_SetKeycode()
+ */
+SDL_Keycode INI_GetKeycode(const SDL_ini* ini, const char* section, const char* key, SDL_Keycode default_value);
+
+/**
+ * Get a scancode from the INI, stored by its scancode name (such as "Space").
+ *
+ * \param ini the SDL_ini to query.
+ * \param section section name (NULL or "" for the global section).
+ * \param key the key to look up.
+ * \param default_value returned when the key is not found, or its value is
+ *                      not a name SDL_GetScancodeFromName() recognises.
+ * \returns the parsed scancode, or default_value if not found.
+ * \see INI_SetScancode()
+ */
+SDL_Scancode INI_GetScancode(const SDL_ini* ini, const char* section, const char* key, SDL_Scancode default_value);
+
+/**
+ * Get a gamepad button from the INI, stored by its name (such as "south").
+ *
+ * \param ini the SDL_ini to query.
+ * \param section section name (NULL or "" for the global section).
+ * \param key the key to look up.
+ * \param default_value returned when the key is not found, or its value is
+ *                      not a name SDL_GetGamepadButtonFromString()
+ *                      recognises.
+ * \returns the parsed button, or default_value if not found.
+ * \see INI_SetGamepadButton()
+ */
+SDL_GamepadButton INI_GetGamepadButton(const SDL_ini* ini, const char* section, const char* key, SDL_GamepadButton default_value);
+
+/**
+ * Get a gamepad axis from the INI, stored by its name (such as "leftx").
+ *
+ * \param ini the SDL_ini to query.
+ * \param section section name (NULL or "" for the global section).
+ * \param key the key to look up.
+ * \param default_value returned when the key is not found, or its value is
+ *                      not a name SDL_GetGamepadAxisFromString() recognises.
+ * \returns the parsed axis, or default_value if not found.
+ * \see INI_SetGamepadAxis()
+ */
+SDL_GamepadAxis INI_GetGamepadAxis(const SDL_ini* ini, const char* section, const char* key, SDL_GamepadAxis default_value);
+
+/**
+ * Get a color from the INI.
+ *
+ * Accepts "#RRGGBB" or "#RRGGBBAA" (hexadecimal, case-insensitive; alpha is
+ * 255 when omitted), or "r, g, b" or "r, g, b, a" with decimal components
+ * from 0 to 255 and optional whitespace around each component.
+ *
+ * \param ini the SDL_ini to query.
+ * \param section section name (NULL or "" for the global section).
+ * \param key the key to look up.
+ * \param default_value returned when the key is not found, or its value is
+ *                      not a color in one of the formats above.
+ * \returns the parsed color, or default_value if not found.
+ * \see INI_SetColor()
+ */
+SDL_Color INI_GetColor(const SDL_ini* ini, const char* section, const char* key, SDL_Color default_value);
+
+/**
+ * Get a point from the INI, stored as "x, y".
+ *
+ * \param ini the SDL_ini to query.
+ * \param section section name (NULL or "" for the global section).
+ * \param key the key to look up.
+ * \param default_value returned when the key is not found, or its value is
+ *                      not exactly two comma-separated integers that fit in
+ *                      an int.
+ * \returns the parsed point, or default_value if not found.
+ * \see INI_SetPoint()
+ */
+SDL_Point INI_GetPoint(const SDL_ini* ini, const char* section, const char* key, SDL_Point default_value);
+
+/**
+ * Get a floating-point point from the INI, stored as "x, y".
+ *
+ * \param ini the SDL_ini to query.
+ * \param section section name (NULL or "" for the global section).
+ * \param key the key to look up.
+ * \param default_value returned when the key is not found, or its value is
+ *                      not exactly two comma-separated numbers.
+ * \returns the parsed point, or default_value if not found.
+ * \see INI_SetFPoint()
+ */
+SDL_FPoint INI_GetFPoint(const SDL_ini* ini, const char* section, const char* key, SDL_FPoint default_value);
+
+/**
+ * Get a rectangle from the INI, stored as "x, y, w, h".
+ *
+ * \param ini the SDL_ini to query.
+ * \param section section name (NULL or "" for the global section).
+ * \param key the key to look up.
+ * \param default_value returned when the key is not found, or its value is
+ *                      not exactly four comma-separated integers that fit in
+ *                      an int.
+ * \returns the parsed rectangle, or default_value if not found.
+ * \see INI_SetRect()
+ */
+SDL_Rect INI_GetRect(const SDL_ini* ini, const char* section, const char* key, SDL_Rect default_value);
+
+/**
+ * Get a floating-point rectangle from the INI, stored as "x, y, w, h".
+ *
+ * \param ini the SDL_ini to query.
+ * \param section section name (NULL or "" for the global section).
+ * \param key the key to look up.
+ * \param default_value returned when the key is not found, or its value is
+ *                      not exactly four comma-separated numbers.
+ * \returns the parsed rectangle, or default_value if not found.
+ * \see INI_SetFRect()
+ */
+SDL_FRect INI_GetFRect(const SDL_ini* ini, const char* section, const char* key, SDL_FRect default_value);
+
+/**
+ * Get an enumerated value from the INI, stored by name.
+ *
+ * The value is compared case-insensitively against each entry of \c names.
+ *
+ * \param ini the SDL_ini to query.
+ * \param section section name (NULL or "" for the global section).
+ * \param key the key to look up.
+ * \param names a NULL-terminated list of names, indexed by value.
+ * \param default_value returned when the key is not found, \c names is NULL,
+ *                      or its value matches none of the names.
+ * \returns the index of the matching name, or default_value if not found.
+ * \see INI_SetEnum()
+ */
+int INI_GetEnum(const SDL_ini* ini, const char* section, const char* key, const char* const* names, int default_value);
+
+/**
  * Set a string value in the INI.
  *
  * The section is created if it does not exist.
@@ -342,6 +482,145 @@ bool INI_SetDouble(SDL_ini* ini, const char* section, const char* key, double va
  * \see INI_SetString()
  */
 bool INI_SetBoolean(SDL_ini* ini, const char* section, const char* key, bool value);
+
+/**
+ * Set a keycode in the INI, written as its key name from SDL_GetKeyName().
+ *
+ * \param ini the SDL_ini to modify.
+ * \param section section name (NULL or "" for the global section).
+ * \param key the key to set.
+ * \param value the keycode; SDLK_UNKNOWN or a keycode without a name fails.
+ * \returns true on success or false on failure; call SDL_GetError() for
+ *          more information.
+ * \see INI_GetKeycode()
+ */
+bool INI_SetKeycode(SDL_ini* ini, const char* section, const char* key, SDL_Keycode value);
+
+/**
+ * Set a scancode in the INI, written as its name from SDL_GetScancodeName().
+ *
+ * \param ini the SDL_ini to modify.
+ * \param section section name (NULL or "" for the global section).
+ * \param key the key to set.
+ * \param value the scancode; SDL_SCANCODE_UNKNOWN or a scancode without a
+ *              name fails.
+ * \returns true on success or false on failure; call SDL_GetError() for
+ *          more information.
+ * \see INI_GetScancode()
+ */
+bool INI_SetScancode(SDL_ini* ini, const char* section, const char* key, SDL_Scancode value);
+
+/**
+ * Set a gamepad button in the INI, written as its name from
+ * SDL_GetGamepadStringForButton().
+ *
+ * \param ini the SDL_ini to modify.
+ * \param section section name (NULL or "" for the global section).
+ * \param key the key to set.
+ * \param value the button; SDL_GAMEPAD_BUTTON_INVALID or an out of range
+ *              button fails.
+ * \returns true on success or false on failure; call SDL_GetError() for
+ *          more information.
+ * \see INI_GetGamepadButton()
+ */
+bool INI_SetGamepadButton(SDL_ini* ini, const char* section, const char* key, SDL_GamepadButton value);
+
+/**
+ * Set a gamepad axis in the INI, written as its name from
+ * SDL_GetGamepadStringForAxis().
+ *
+ * \param ini the SDL_ini to modify.
+ * \param section section name (NULL or "" for the global section).
+ * \param key the key to set.
+ * \param value the axis; SDL_GAMEPAD_AXIS_INVALID or an out of range axis
+ *              fails.
+ * \returns true on success or false on failure; call SDL_GetError() for
+ *          more information.
+ * \see INI_GetGamepadAxis()
+ */
+bool INI_SetGamepadAxis(SDL_ini* ini, const char* section, const char* key, SDL_GamepadAxis value);
+
+/**
+ * Set a color in the INI.
+ *
+ * Written as uppercase hexadecimal "#RRGGBB" when alpha is 255, otherwise
+ * as "#RRGGBBAA".
+ *
+ * \param ini the SDL_ini to modify.
+ * \param section section name (NULL or "" for the global section).
+ * \param key the key to set.
+ * \param value the color.
+ * \returns true on success or false on failure.
+ * \see INI_GetColor()
+ */
+bool INI_SetColor(SDL_ini* ini, const char* section, const char* key, SDL_Color value);
+
+/**
+ * Set a point in the INI, written as "x, y".
+ *
+ * \param ini the SDL_ini to modify.
+ * \param section section name (NULL or "" for the global section).
+ * \param key the key to set.
+ * \param value the point.
+ * \returns true on success or false on failure.
+ * \see INI_GetPoint()
+ */
+bool INI_SetPoint(SDL_ini* ini, const char* section, const char* key, SDL_Point value);
+
+/**
+ * Set a floating-point point in the INI, written as "x, y".
+ *
+ * Components are formatted like INI_SetFloat() so they read back exactly.
+ *
+ * \param ini the SDL_ini to modify.
+ * \param section section name (NULL or "" for the global section).
+ * \param key the key to set.
+ * \param value the point.
+ * \returns true on success or false on failure.
+ * \see INI_GetFPoint()
+ */
+bool INI_SetFPoint(SDL_ini* ini, const char* section, const char* key, SDL_FPoint value);
+
+/**
+ * Set a rectangle in the INI, written as "x, y, w, h".
+ *
+ * \param ini the SDL_ini to modify.
+ * \param section section name (NULL or "" for the global section).
+ * \param key the key to set.
+ * \param value the rectangle.
+ * \returns true on success or false on failure.
+ * \see INI_GetRect()
+ */
+bool INI_SetRect(SDL_ini* ini, const char* section, const char* key, SDL_Rect value);
+
+/**
+ * Set a floating-point rectangle in the INI, written as "x, y, w, h".
+ *
+ * Components are formatted like INI_SetFloat() so they read back exactly.
+ *
+ * \param ini the SDL_ini to modify.
+ * \param section section name (NULL or "" for the global section).
+ * \param key the key to set.
+ * \param value the rectangle.
+ * \returns true on success or false on failure.
+ * \see INI_GetFRect()
+ */
+bool INI_SetFRect(SDL_ini* ini, const char* section, const char* key, SDL_FRect value);
+
+/**
+ * Set an enumerated value in the INI, written as \c names[value].
+ *
+ * \param ini the SDL_ini to modify.
+ * \param section section name (NULL or "" for the global section).
+ * \param key the key to set.
+ * \param names a NULL-terminated list of names, indexed by value.
+ * \param value the index into \c names; fails when \c names is NULL or value
+ *              is outside the list.
+ * \returns true on success or false on failure; call SDL_GetError() for
+ *          more information.
+ * \see INI_GetEnum()
+ */
+bool INI_SetEnum(SDL_ini* ini, const char* section, const char* key, const char* const* names, int value);
 
 /**
  * Check whether the INI has been modified since creation or last load.
@@ -870,6 +1149,57 @@ static bool INI__needs_quoting(const char* s) {
         }
     }
     return false;
+}
+
+/**
+ * Parse a list of comma-separated numbers, such as "1, 2, 3", into out.
+ *
+ * Whitespace is allowed around each number. When integers is true, each
+ * number must be a base-10 integer that fits in an int.
+ *
+ * \returns the number of values parsed, or -1 when a value is missing or
+ *          malformed, there are more than max_count values, or there are
+ *          trailing characters.
+ *
+ * \internal
+ */
+static int INI__parse_numbers(const char* str, bool integers, double* out, int max_count) {
+    int count = 0;
+    const char* p = str;
+    for (;;) {
+        if (count == max_count) {
+            return -1;
+        }
+        while (SDL_isspace(*p)) {
+            ++p;
+        }
+        char* endp = NULL;
+        if (integers) {
+            Sint64 val = SDL_strtoll(p, &endp, 10);
+            if (val < SDL_MIN_SINT32 || val > SDL_MAX_SINT32) {
+                return -1;
+            }
+            out[count] = (double)val;
+        }
+        else {
+            out[count] = SDL_strtod(p, &endp);
+        }
+        if (endp == p) {
+            return -1; // no digits parsed
+        }
+        ++count;
+        p = endp;
+        while (SDL_isspace(*p)) {
+            ++p;
+        }
+        if (*p == '\0') {
+            return count;
+        }
+        if (*p != ',') {
+            return -1;
+        }
+        ++p;
+    }
 }
 
 /**
@@ -1531,6 +1861,158 @@ bool INI_GetBoolean(const SDL_ini* ini, const char* section, const char* key, bo
     return default_value;
 }
 
+SDL_Keycode INI_GetKeycode(const SDL_ini* ini, const char* section, const char* key, SDL_Keycode default_value) {
+    const char* str = INI_GetString(ini, section, key, NULL);
+    if (!str) {
+        return default_value;
+    }
+    SDL_Keycode val = SDL_GetKeyFromName(str);
+    if (val == SDLK_UNKNOWN) {
+        return default_value;
+    }
+    return val;
+}
+
+SDL_Scancode INI_GetScancode(const SDL_ini* ini, const char* section, const char* key, SDL_Scancode default_value) {
+    const char* str = INI_GetString(ini, section, key, NULL);
+    if (!str) {
+        return default_value;
+    }
+    SDL_Scancode val = SDL_GetScancodeFromName(str);
+    if (val == SDL_SCANCODE_UNKNOWN) {
+        return default_value;
+    }
+    return val;
+}
+
+SDL_GamepadButton INI_GetGamepadButton(const SDL_ini* ini, const char* section, const char* key, SDL_GamepadButton default_value) {
+    const char* str = INI_GetString(ini, section, key, NULL);
+    if (!str) {
+        return default_value;
+    }
+    SDL_GamepadButton val = SDL_GetGamepadButtonFromString(str);
+    if (val == SDL_GAMEPAD_BUTTON_INVALID) {
+        return default_value;
+    }
+    return val;
+}
+
+SDL_GamepadAxis INI_GetGamepadAxis(const SDL_ini* ini, const char* section, const char* key, SDL_GamepadAxis default_value) {
+    const char* str = INI_GetString(ini, section, key, NULL);
+    if (!str) {
+        return default_value;
+    }
+    SDL_GamepadAxis val = SDL_GetGamepadAxisFromString(str);
+    if (val == SDL_GAMEPAD_AXIS_INVALID) {
+        return default_value;
+    }
+    return val;
+}
+
+SDL_Color INI_GetColor(const SDL_ini* ini, const char* section, const char* key, SDL_Color default_value) {
+    const char* str = INI_GetString(ini, section, key, NULL);
+    if (!str) {
+        return default_value;
+    }
+    Uint8 c[4] = {0, 0, 0, 255};
+    if (str[0] == '#') {
+        size_t len = SDL_strlen(str + 1);
+        if (len != 6 && len != 8) {
+            return default_value;
+        }
+        for (size_t i = 0; i < len; ++i) {
+            char ch = str[1 + i];
+            int digit;
+            if (ch >= '0' && ch <= '9') {
+                digit = ch - '0';
+            }
+            else if (ch >= 'a' && ch <= 'f') {
+                digit = ch - 'a' + 10;
+            }
+            else if (ch >= 'A' && ch <= 'F') {
+                digit = ch - 'A' + 10;
+            }
+            else {
+                return default_value;
+            }
+            if (i % 2 == 0) {
+                c[i / 2] = (Uint8)(digit << 4);
+            }
+            else {
+                c[i / 2] |= (Uint8)digit;
+            }
+        }
+    }
+    else {
+        double vals[4];
+        int count = INI__parse_numbers(str, true, vals, 4);
+        if (count < 3) {
+            return default_value;
+        }
+        for (int i = 0; i < count; ++i) {
+            if (vals[i] < 0 || vals[i] > 255) {
+                return default_value;
+            }
+            c[i] = (Uint8)vals[i];
+        }
+    }
+    SDL_Color color = {c[0], c[1], c[2], c[3]};
+    return color;
+}
+
+SDL_Point INI_GetPoint(const SDL_ini* ini, const char* section, const char* key, SDL_Point default_value) {
+    const char* str = INI_GetString(ini, section, key, NULL);
+    double v[2];
+    if (!str || INI__parse_numbers(str, true, v, 2) != 2) {
+        return default_value;
+    }
+    SDL_Point point = {(int)v[0], (int)v[1]};
+    return point;
+}
+
+SDL_FPoint INI_GetFPoint(const SDL_ini* ini, const char* section, const char* key, SDL_FPoint default_value) {
+    const char* str = INI_GetString(ini, section, key, NULL);
+    double v[2];
+    if (!str || INI__parse_numbers(str, false, v, 2) != 2) {
+        return default_value;
+    }
+    SDL_FPoint point = {(float)v[0], (float)v[1]};
+    return point;
+}
+
+SDL_Rect INI_GetRect(const SDL_ini* ini, const char* section, const char* key, SDL_Rect default_value) {
+    const char* str = INI_GetString(ini, section, key, NULL);
+    double v[4];
+    if (!str || INI__parse_numbers(str, true, v, 4) != 4) {
+        return default_value;
+    }
+    SDL_Rect rect = {(int)v[0], (int)v[1], (int)v[2], (int)v[3]};
+    return rect;
+}
+
+SDL_FRect INI_GetFRect(const SDL_ini* ini, const char* section, const char* key, SDL_FRect default_value) {
+    const char* str = INI_GetString(ini, section, key, NULL);
+    double v[4];
+    if (!str || INI__parse_numbers(str, false, v, 4) != 4) {
+        return default_value;
+    }
+    SDL_FRect rect = {(float)v[0], (float)v[1], (float)v[2], (float)v[3]};
+    return rect;
+}
+
+int INI_GetEnum(const SDL_ini* ini, const char* section, const char* key, const char* const* names, int default_value) {
+    const char* str = INI_GetString(ini, section, key, NULL);
+    if (!str || !names) {
+        return default_value;
+    }
+    for (int i = 0; names[i]; ++i) {
+        if (SDL_strcasecmp(str, names[i]) == 0) {
+            return i;
+        }
+    }
+    return default_value;
+}
+
 bool INI_SetString(SDL_ini* ini, const char* section, const char* key, const char* value) {
     if (!ini || !key) {
         return SDL_SetError("INI_SetString: invalid arguments");
@@ -1603,6 +2085,86 @@ bool INI_SetFloat(SDL_ini* ini, const char* section, const char* key, float valu
 
 bool INI_SetBoolean(SDL_ini* ini, const char* section, const char* key, bool value) {
     return INI_SetString(ini, section, key, value ? "true" : "false");
+}
+
+bool INI_SetKeycode(SDL_ini* ini, const char* section, const char* key, SDL_Keycode value) {
+    const char* name = (value == SDLK_UNKNOWN) ? NULL : SDL_GetKeyName(value);
+    if (!name || name[0] == '\0') {
+        return SDL_SetError("INI_SetKeycode: invalid keycode");
+    }
+    return INI_SetString(ini, section, key, name);
+}
+
+bool INI_SetScancode(SDL_ini* ini, const char* section, const char* key, SDL_Scancode value) {
+    const char* name = (value == SDL_SCANCODE_UNKNOWN) ? NULL : SDL_GetScancodeName(value);
+    if (!name || name[0] == '\0') {
+        return SDL_SetError("INI_SetScancode: invalid scancode");
+    }
+    return INI_SetString(ini, section, key, name);
+}
+
+bool INI_SetGamepadButton(SDL_ini* ini, const char* section, const char* key, SDL_GamepadButton value) {
+    const char* name = (value == SDL_GAMEPAD_BUTTON_INVALID) ? NULL : SDL_GetGamepadStringForButton(value);
+    if (!name || name[0] == '\0') {
+        return SDL_SetError("INI_SetGamepadButton: invalid gamepad button");
+    }
+    return INI_SetString(ini, section, key, name);
+}
+
+bool INI_SetGamepadAxis(SDL_ini* ini, const char* section, const char* key, SDL_GamepadAxis value) {
+    const char* name = (value == SDL_GAMEPAD_AXIS_INVALID) ? NULL : SDL_GetGamepadStringForAxis(value);
+    if (!name || name[0] == '\0') {
+        return SDL_SetError("INI_SetGamepadAxis: invalid gamepad axis");
+    }
+    return INI_SetString(ini, section, key, name);
+}
+
+bool INI_SetColor(SDL_ini* ini, const char* section, const char* key, SDL_Color value) {
+    char buf[10];
+    if (value.a == 255) {
+        SDL_snprintf(buf, sizeof(buf), "#%02X%02X%02X", value.r, value.g, value.b);
+    }
+    else {
+        SDL_snprintf(buf, sizeof(buf), "#%02X%02X%02X%02X", value.r, value.g, value.b, value.a);
+    }
+    return INI_SetString(ini, section, key, buf);
+}
+
+bool INI_SetPoint(SDL_ini* ini, const char* section, const char* key, SDL_Point value) {
+    char buf[32];
+    SDL_snprintf(buf, sizeof(buf), "%d, %d", value.x, value.y);
+    return INI_SetString(ini, section, key, buf);
+}
+
+bool INI_SetFPoint(SDL_ini* ini, const char* section, const char* key, SDL_FPoint value) {
+    char buf[48];
+    SDL_snprintf(buf, sizeof(buf), "%.8g, %.8g", (double)value.x, (double)value.y);
+    return INI_SetString(ini, section, key, buf);
+}
+
+bool INI_SetRect(SDL_ini* ini, const char* section, const char* key, SDL_Rect value) {
+    char buf[64];
+    SDL_snprintf(buf, sizeof(buf), "%d, %d, %d, %d", value.x, value.y, value.w, value.h);
+    return INI_SetString(ini, section, key, buf);
+}
+
+bool INI_SetFRect(SDL_ini* ini, const char* section, const char* key, SDL_FRect value) {
+    char buf[96];
+    SDL_snprintf(buf, sizeof(buf), "%.8g, %.8g, %.8g, %.8g", (double)value.x, (double)value.y, (double)value.w, (double)value.h);
+    return INI_SetString(ini, section, key, buf);
+}
+
+bool INI_SetEnum(SDL_ini* ini, const char* section, const char* key, const char* const* names, int value) {
+    if (!names || value < 0) {
+        return SDL_SetError("INI_SetEnum: invalid enum value");
+    }
+    // Walk up to value so an index past the NULL terminator is never read.
+    for (int i = 0; i <= value; ++i) {
+        if (!names[i]) {
+            return SDL_SetError("INI_SetEnum: invalid enum value");
+        }
+    }
+    return INI_SetString(ini, section, key, names[value]);
 }
 
 bool INI_RemoveKey(SDL_ini* ini, const char* section, const char* key) {

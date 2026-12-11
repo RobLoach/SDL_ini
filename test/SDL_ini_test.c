@@ -254,6 +254,364 @@ static int SDLCALL test_set_get_boolean(void* arg) {
     return TEST_COMPLETED;
 }
 
+static int SDLCALL test_set_get_keycode(void* arg) {
+    (void)arg;
+    SDL_ini* ini = INI_Create();
+
+    INI_SetString(ini, "Keys", "jump", "Space");
+    TEST(INI_GetKeycode(ini, "Keys", "jump", SDLK_UNKNOWN) == SDLK_SPACE, "keycode parse Space");
+
+    INI_SetString(ini, "Keys", "fire", "left ctrl");
+    TEST(INI_GetKeycode(ini, "Keys", "fire", SDLK_UNKNOWN) == SDLK_LCTRL, "keycode parse is case-insensitive");
+
+    TEST(INI_SetKeycode(ini, "Keys", "menu", SDLK_ESCAPE), "keycode set Escape");
+    TEST_STR(INI_GetString(ini, "Keys", "menu", NULL), "Escape", "keycode written as name");
+    TEST(INI_GetKeycode(ini, "Keys", "menu", SDLK_UNKNOWN) == SDLK_ESCAPE, "keycode round-trip Escape");
+
+    TEST(INI_SetKeycode(ini, "Keys", "help", SDLK_F1), "keycode set F1");
+    TEST(INI_GetKeycode(ini, "Keys", "help", SDLK_UNKNOWN) == SDLK_F1, "keycode round-trip F1");
+
+    INI_SetString(ini, "Keys", "bogus", "NotAKey");
+    TEST(INI_GetKeycode(ini, "Keys", "bogus", SDLK_RETURN) == SDLK_RETURN, "keycode unknown name returns default");
+
+    INI_SetString(ini, "Keys", "empty", "");
+    TEST(INI_GetKeycode(ini, "Keys", "empty", SDLK_RETURN) == SDLK_RETURN, "keycode empty value returns default");
+
+    TEST(INI_GetKeycode(ini, "Keys", "missing", SDLK_TAB) == SDLK_TAB, "keycode missing key returns default");
+
+    TEST(!INI_SetKeycode(ini, "Keys", "unknown", SDLK_UNKNOWN), "keycode set SDLK_UNKNOWN fails");
+    TEST(!INI_HasKey(ini, "Keys", "unknown"), "keycode failed set leaves no key");
+
+    TEST(INI_GetKeycode(NULL, "Keys", "jump", SDLK_TAB) == SDLK_TAB, "keycode NULL ini returns default");
+    TEST(INI_GetKeycode(ini, "Keys", NULL, SDLK_TAB) == SDLK_TAB, "keycode NULL key returns default");
+    TEST(!INI_SetKeycode(NULL, "Keys", "jump", SDLK_SPACE), "keycode set NULL ini fails");
+    TEST(!INI_SetKeycode(ini, "Keys", NULL, SDLK_SPACE), "keycode set NULL key fails");
+
+    INI_Destroy(ini);
+    return TEST_COMPLETED;
+}
+
+static int SDLCALL test_set_get_scancode(void* arg) {
+    (void)arg;
+    SDL_ini* ini = INI_Create();
+
+    INI_SetString(ini, "Keys", "jump", "Space");
+    TEST(INI_GetScancode(ini, "Keys", "jump", SDL_SCANCODE_UNKNOWN) == SDL_SCANCODE_SPACE, "scancode parse Space");
+
+    INI_SetString(ini, "Keys", "up", "w");
+    TEST(INI_GetScancode(ini, "Keys", "up", SDL_SCANCODE_UNKNOWN) == SDL_SCANCODE_W, "scancode parse is case-insensitive");
+
+    TEST(INI_SetScancode(ini, "Keys", "menu", SDL_SCANCODE_ESCAPE), "scancode set Escape");
+    TEST_STR(INI_GetString(ini, "Keys", "menu", NULL), "Escape", "scancode written as name");
+    TEST(INI_GetScancode(ini, "Keys", "menu", SDL_SCANCODE_UNKNOWN) == SDL_SCANCODE_ESCAPE, "scancode round-trip Escape");
+
+    INI_SetString(ini, "Keys", "bogus", "NotAKey");
+    TEST(INI_GetScancode(ini, "Keys", "bogus", SDL_SCANCODE_RETURN) == SDL_SCANCODE_RETURN, "scancode unknown name returns default");
+
+    INI_SetString(ini, "Keys", "empty", "");
+    TEST(INI_GetScancode(ini, "Keys", "empty", SDL_SCANCODE_RETURN) == SDL_SCANCODE_RETURN, "scancode empty value returns default");
+
+    TEST(INI_GetScancode(ini, "Keys", "missing", SDL_SCANCODE_TAB) == SDL_SCANCODE_TAB, "scancode missing key returns default");
+
+    TEST(!INI_SetScancode(ini, "Keys", "unknown", SDL_SCANCODE_UNKNOWN), "scancode set SDL_SCANCODE_UNKNOWN fails");
+    TEST(!INI_SetScancode(ini, "Keys", "unknown", SDL_SCANCODE_COUNT), "scancode set out of range fails");
+    TEST(!INI_HasKey(ini, "Keys", "unknown"), "scancode failed set leaves no key");
+
+    TEST(INI_GetScancode(NULL, "Keys", "jump", SDL_SCANCODE_TAB) == SDL_SCANCODE_TAB, "scancode NULL ini returns default");
+    TEST(INI_GetScancode(ini, "Keys", NULL, SDL_SCANCODE_TAB) == SDL_SCANCODE_TAB, "scancode NULL key returns default");
+    TEST(!INI_SetScancode(NULL, "Keys", "jump", SDL_SCANCODE_SPACE), "scancode set NULL ini fails");
+    TEST(!INI_SetScancode(ini, "Keys", NULL, SDL_SCANCODE_SPACE), "scancode set NULL key fails");
+
+    INI_Destroy(ini);
+    return TEST_COMPLETED;
+}
+
+static int SDLCALL test_set_get_gamepad(void* arg) {
+    (void)arg;
+    SDL_ini* ini = INI_Create();
+
+    // Buttons.
+    INI_SetString(ini, "Pad", "jump", "leftshoulder");
+    TEST(INI_GetGamepadButton(ini, "Pad", "jump", SDL_GAMEPAD_BUTTON_INVALID) == SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, "button parse leftshoulder");
+
+    TEST(INI_SetGamepadButton(ini, "Pad", "pause", SDL_GAMEPAD_BUTTON_START), "button set start");
+    TEST_STR(INI_GetString(ini, "Pad", "pause", NULL), "start", "button written as name");
+    TEST(INI_GetGamepadButton(ini, "Pad", "pause", SDL_GAMEPAD_BUTTON_INVALID) == SDL_GAMEPAD_BUTTON_START, "button round-trip start");
+
+    TEST(INI_SetGamepadButton(ini, "Pad", "fire", SDL_GAMEPAD_BUTTON_SOUTH), "button set south");
+    TEST(INI_GetGamepadButton(ini, "Pad", "fire", SDL_GAMEPAD_BUTTON_INVALID) == SDL_GAMEPAD_BUTTON_SOUTH, "button round-trip south");
+
+    INI_SetString(ini, "Pad", "bogus", "notabutton");
+    TEST(INI_GetGamepadButton(ini, "Pad", "bogus", SDL_GAMEPAD_BUTTON_BACK) == SDL_GAMEPAD_BUTTON_BACK, "button unknown name returns default");
+    TEST(INI_GetGamepadButton(ini, "Pad", "missing", SDL_GAMEPAD_BUTTON_BACK) == SDL_GAMEPAD_BUTTON_BACK, "button missing key returns default");
+
+    TEST(!INI_SetGamepadButton(ini, "Pad", "invalid", SDL_GAMEPAD_BUTTON_INVALID), "button set INVALID fails");
+    TEST(!INI_SetGamepadButton(ini, "Pad", "invalid", SDL_GAMEPAD_BUTTON_COUNT), "button set out of range fails");
+    TEST(!INI_HasKey(ini, "Pad", "invalid"), "button failed set leaves no key");
+
+    TEST(INI_GetGamepadButton(NULL, "Pad", "jump", SDL_GAMEPAD_BUTTON_BACK) == SDL_GAMEPAD_BUTTON_BACK, "button NULL ini returns default");
+    TEST(INI_GetGamepadButton(ini, "Pad", NULL, SDL_GAMEPAD_BUTTON_BACK) == SDL_GAMEPAD_BUTTON_BACK, "button NULL key returns default");
+    TEST(!INI_SetGamepadButton(NULL, "Pad", "jump", SDL_GAMEPAD_BUTTON_START), "button set NULL ini fails");
+    TEST(!INI_SetGamepadButton(ini, "Pad", NULL, SDL_GAMEPAD_BUTTON_START), "button set NULL key fails");
+
+    // Axes.
+    INI_SetString(ini, "Pad", "move", "leftx");
+    TEST(INI_GetGamepadAxis(ini, "Pad", "move", SDL_GAMEPAD_AXIS_INVALID) == SDL_GAMEPAD_AXIS_LEFTX, "axis parse leftx");
+
+    TEST(INI_SetGamepadAxis(ini, "Pad", "throttle", SDL_GAMEPAD_AXIS_RIGHT_TRIGGER), "axis set right trigger");
+    TEST_STR(INI_GetString(ini, "Pad", "throttle", NULL), "righttrigger", "axis written as name");
+    TEST(INI_GetGamepadAxis(ini, "Pad", "throttle", SDL_GAMEPAD_AXIS_INVALID) == SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, "axis round-trip right trigger");
+
+    INI_SetString(ini, "Pad", "bogus_axis", "notanaxis");
+    TEST(INI_GetGamepadAxis(ini, "Pad", "bogus_axis", SDL_GAMEPAD_AXIS_LEFTY) == SDL_GAMEPAD_AXIS_LEFTY, "axis unknown name returns default");
+    TEST(INI_GetGamepadAxis(ini, "Pad", "missing", SDL_GAMEPAD_AXIS_LEFTY) == SDL_GAMEPAD_AXIS_LEFTY, "axis missing key returns default");
+
+    TEST(!INI_SetGamepadAxis(ini, "Pad", "invalid_axis", SDL_GAMEPAD_AXIS_INVALID), "axis set INVALID fails");
+    TEST(!INI_SetGamepadAxis(ini, "Pad", "invalid_axis", SDL_GAMEPAD_AXIS_COUNT), "axis set out of range fails");
+    TEST(!INI_HasKey(ini, "Pad", "invalid_axis"), "axis failed set leaves no key");
+
+    TEST(INI_GetGamepadAxis(NULL, "Pad", "move", SDL_GAMEPAD_AXIS_LEFTY) == SDL_GAMEPAD_AXIS_LEFTY, "axis NULL ini returns default");
+    TEST(INI_GetGamepadAxis(ini, "Pad", NULL, SDL_GAMEPAD_AXIS_LEFTY) == SDL_GAMEPAD_AXIS_LEFTY, "axis NULL key returns default");
+    TEST(!INI_SetGamepadAxis(NULL, "Pad", "move", SDL_GAMEPAD_AXIS_LEFTX), "axis set NULL ini fails");
+    TEST(!INI_SetGamepadAxis(ini, "Pad", NULL, SDL_GAMEPAD_AXIS_LEFTX), "axis set NULL key fails");
+
+    INI_Destroy(ini);
+    return TEST_COMPLETED;
+}
+
+static bool color_eq(SDL_Color a, Uint8 r, Uint8 g, Uint8 b, Uint8 alpha) {
+    return a.r == r && a.g == g && a.b == b && a.a == alpha;
+}
+
+static int SDLCALL test_set_get_color(void* arg) {
+    (void)arg;
+    SDL_ini* ini = INI_Create();
+    const SDL_Color def = {1, 2, 3, 4};
+
+    // Hex forms.
+    INI_SetString(ini, "Colors", "hex6", "#FF8000");
+    TEST(color_eq(INI_GetColor(ini, "Colors", "hex6", def), 255, 128, 0, 255), "color #RRGGBB, alpha defaults to 255");
+
+    INI_SetString(ini, "Colors", "hex8", "#11223344");
+    TEST(color_eq(INI_GetColor(ini, "Colors", "hex8", def), 0x11, 0x22, 0x33, 0x44), "color #RRGGBBAA");
+
+    INI_SetString(ini, "Colors", "lower", "#abcdef");
+    TEST(color_eq(INI_GetColor(ini, "Colors", "lower", def), 0xAB, 0xCD, 0xEF, 255), "color hex is case-insensitive");
+
+    // Decimal forms.
+    INI_SetString(ini, "Colors", "rgb", "10, 20, 30");
+    TEST(color_eq(INI_GetColor(ini, "Colors", "rgb", def), 10, 20, 30, 255), "color r, g, b");
+
+    INI_SetString(ini, "Colors", "rgba", "0,255 ,  7 , 128");
+    TEST(color_eq(INI_GetColor(ini, "Colors", "rgba", def), 0, 255, 7, 128), "color r, g, b, a with uneven whitespace");
+
+    // Setter output and round-trips.
+    const SDL_Color opaque = {0xAB, 0x00, 0x7F, 255};
+    TEST(INI_SetColor(ini, "Colors", "set6", opaque), "color set opaque");
+    TEST_STR(INI_GetString(ini, "Colors", "set6", NULL), "#AB007F", "color opaque written as #RRGGBB");
+    TEST(color_eq(INI_GetColor(ini, "Colors", "set6", def), 0xAB, 0x00, 0x7F, 255), "color opaque round-trip");
+
+    const SDL_Color translucent = {1, 2, 3, 0x80};
+    TEST(INI_SetColor(ini, "Colors", "set8", translucent), "color set translucent");
+    TEST_STR(INI_GetString(ini, "Colors", "set8", NULL), "#01020380", "color translucent written as #RRGGBBAA");
+    TEST(color_eq(INI_GetColor(ini, "Colors", "set8", def), 1, 2, 3, 0x80), "color translucent round-trip");
+
+    // Rejections.
+    const char* bad[] = {
+        "red", // junk
+        "#FFF", // short hex
+        "#FF00000", // 7 hex digits
+        "#FF0000000", // 9 hex digits
+        "#GG0000", // not hex
+        "#FF0000 ", // trailing character after hex
+        "FF0000", // missing #
+        "1, 2", // too few components
+        "1, 2, 3, 4, 5", // too many components
+        "1, 2, 256", // out of range
+        "-1, 2, 3", // negative
+        "1, 2, 3x", // trailing junk
+        "1, 2, 3,", // trailing comma
+        "1, , 3", // empty component
+        "1.5, 2, 3", // not an integer
+        "", // empty
+    };
+    for (size_t i = 0; i < SDL_arraysize(bad); ++i) {
+        INI_SetString(ini, "Colors", "bad", bad[i]);
+        SDLTest_AssertCheck(color_eq(INI_GetColor(ini, "Colors", "bad", def), 1, 2, 3, 4), "color \"%s\" returns default", bad[i]);
+    }
+
+    TEST(color_eq(INI_GetColor(ini, "Colors", "missing", def), 1, 2, 3, 4), "color missing key returns default");
+    TEST(color_eq(INI_GetColor(NULL, "Colors", "hex6", def), 1, 2, 3, 4), "color NULL ini returns default");
+    TEST(color_eq(INI_GetColor(ini, "Colors", NULL, def), 1, 2, 3, 4), "color NULL key returns default");
+    TEST(!INI_SetColor(NULL, "Colors", "hex6", opaque), "color set NULL ini fails");
+    TEST(!INI_SetColor(ini, "Colors", NULL, opaque), "color set NULL key fails");
+
+    INI_Destroy(ini);
+    return TEST_COMPLETED;
+}
+
+static int SDLCALL test_set_get_points_rects(void* arg) {
+    (void)arg;
+    SDL_ini* ini = INI_Create();
+    const SDL_Point def_point = {-7, -7};
+    const SDL_FPoint def_fpoint = {-7.0f, -7.0f};
+    const SDL_Rect def_rect = {-7, -7, -7, -7};
+    const SDL_FRect def_frect = {-7.0f, -7.0f, -7.0f, -7.0f};
+    SDL_Point p;
+    SDL_FPoint fp;
+    SDL_Rect r;
+    SDL_FRect fr;
+
+    // SDL_Point.
+    INI_SetString(ini, "Geometry", "point", "  10 ,-20  ");
+    p = INI_GetPoint(ini, "Geometry", "point", def_point);
+    TEST(p.x == 10 && p.y == -20, "point parse with whitespace");
+
+    INI_SetString(ini, "Geometry", "point_limits", "-2147483648, 2147483647");
+    p = INI_GetPoint(ini, "Geometry", "point_limits", def_point);
+    TEST(p.x == SDL_MIN_SINT32 && p.y == SDL_MAX_SINT32, "point parse int limits");
+
+    const SDL_Point set_point = {640, -480};
+    TEST(INI_SetPoint(ini, "Geometry", "set_point", set_point), "point set");
+    TEST_STR(INI_GetString(ini, "Geometry", "set_point", NULL), "640, -480", "point written as \"x, y\"");
+    p = INI_GetPoint(ini, "Geometry", "set_point", def_point);
+    TEST(p.x == 640 && p.y == -480, "point round-trip");
+
+    // SDL_FPoint.
+    INI_SetString(ini, "Geometry", "fpoint", "1.5, -2");
+    fp = INI_GetFPoint(ini, "Geometry", "fpoint", def_fpoint);
+    TEST(fp.x == 1.5f && fp.y == -2.0f, "fpoint parse");
+
+    const SDL_FPoint set_fpoint = {0.1f, -3.14159274f};
+    TEST(INI_SetFPoint(ini, "Geometry", "set_fpoint", set_fpoint), "fpoint set");
+    TEST_STR(INI_GetString(ini, "Geometry", "set_fpoint", NULL), "0.1, -3.1415927", "fpoint written as \"x, y\"");
+    fp = INI_GetFPoint(ini, "Geometry", "set_fpoint", def_fpoint);
+    TEST(fp.x == set_fpoint.x && fp.y == set_fpoint.y, "fpoint round-trip is exact");
+
+    // SDL_Rect.
+    INI_SetString(ini, "Geometry", "rect", "1,2,3,4");
+    r = INI_GetRect(ini, "Geometry", "rect", def_rect);
+    TEST(r.x == 1 && r.y == 2 && r.w == 3 && r.h == 4, "rect parse without whitespace");
+
+    const SDL_Rect set_rect = {-5, 6, 1920, 1080};
+    TEST(INI_SetRect(ini, "Geometry", "set_rect", set_rect), "rect set");
+    TEST_STR(INI_GetString(ini, "Geometry", "set_rect", NULL), "-5, 6, 1920, 1080", "rect written as \"x, y, w, h\"");
+    r = INI_GetRect(ini, "Geometry", "set_rect", def_rect);
+    TEST(r.x == -5 && r.y == 6 && r.w == 1920 && r.h == 1080, "rect round-trip");
+
+    // SDL_FRect.
+    INI_SetString(ini, "Geometry", "frect", "0.5, 1e2, -3, 4.25");
+    fr = INI_GetFRect(ini, "Geometry", "frect", def_frect);
+    TEST(fr.x == 0.5f && fr.y == 100.0f && fr.w == -3.0f && fr.h == 4.25f, "frect parse");
+
+    const SDL_FRect set_frect = {0.1f, 0.2f, 123456.789f, 1e-7f};
+    TEST(INI_SetFRect(ini, "Geometry", "set_frect", set_frect), "frect set");
+    fr = INI_GetFRect(ini, "Geometry", "set_frect", def_frect);
+    TEST(fr.x == set_frect.x && fr.y == set_frect.y && fr.w == set_frect.w && fr.h == set_frect.h, "frect round-trip is exact");
+
+    // Rejections common to every type: each value is invalid as a point
+    // (two components) and as a rect (four components).
+    const char* bad[] = {
+        "", // empty
+        "abc", // junk
+        "1", // too few
+        "1, 2, 3", // between counts
+        "1, 2, 3, 4, 5", // too many
+        "1, 2x", // trailing junk
+        "1, 2,", // trailing comma
+        ", 1, 2", // leading comma
+        "1,, 2", // empty component
+    };
+    for (size_t i = 0; i < SDL_arraysize(bad); ++i) {
+        INI_SetString(ini, "Geometry", "bad", bad[i]);
+        p = INI_GetPoint(ini, "Geometry", "bad", def_point);
+        SDLTest_AssertCheck(p.x == -7 && p.y == -7, "point \"%s\" returns default", bad[i]);
+        fp = INI_GetFPoint(ini, "Geometry", "bad", def_fpoint);
+        SDLTest_AssertCheck(fp.x == -7.0f && fp.y == -7.0f, "fpoint \"%s\" returns default", bad[i]);
+        r = INI_GetRect(ini, "Geometry", "bad", def_rect);
+        SDLTest_AssertCheck(r.x == -7 && r.h == -7, "rect \"%s\" returns default", bad[i]);
+        fr = INI_GetFRect(ini, "Geometry", "bad", def_frect);
+        SDLTest_AssertCheck(fr.x == -7.0f && fr.h == -7.0f, "frect \"%s\" returns default", bad[i]);
+    }
+
+    // Exact component count.
+    INI_SetString(ini, "Geometry", "four", "1, 2, 3, 4");
+    p = INI_GetPoint(ini, "Geometry", "four", def_point);
+    TEST(p.x == -7 && p.y == -7, "point rejects four components");
+    INI_SetString(ini, "Geometry", "two", "1, 2");
+    r = INI_GetRect(ini, "Geometry", "two", def_rect);
+    TEST(r.x == -7 && r.h == -7, "rect rejects two components");
+
+    // Integer-only rejections.
+    INI_SetString(ini, "Geometry", "fraction", "1.5, 2");
+    p = INI_GetPoint(ini, "Geometry", "fraction", def_point);
+    TEST(p.x == -7 && p.y == -7, "point rejects fractional component");
+    INI_SetString(ini, "Geometry", "overflow", "2147483648, 0");
+    p = INI_GetPoint(ini, "Geometry", "overflow", def_point);
+    TEST(p.x == -7 && p.y == -7, "point rejects component above INT_MAX");
+    INI_SetString(ini, "Geometry", "underflow", "0, 0, -2147483649, 0");
+    r = INI_GetRect(ini, "Geometry", "underflow", def_rect);
+    TEST(r.x == -7 && r.h == -7, "rect rejects component below INT_MIN");
+    INI_SetString(ini, "Geometry", "hex", "0x10, 0");
+    p = INI_GetPoint(ini, "Geometry", "hex", def_point);
+    TEST(p.x == -7 && p.y == -7, "point rejects hex component");
+
+    // Missing key and NULL arguments.
+    p = INI_GetPoint(ini, "Geometry", "missing", def_point);
+    TEST(p.x == -7 && p.y == -7, "point missing key returns default");
+    fp = INI_GetFPoint(NULL, "Geometry", "fpoint", def_fpoint);
+    TEST(fp.x == -7.0f && fp.y == -7.0f, "fpoint NULL ini returns default");
+    r = INI_GetRect(ini, "Geometry", NULL, def_rect);
+    TEST(r.x == -7 && r.h == -7, "rect NULL key returns default");
+    fr = INI_GetFRect(ini, "Geometry", "missing", def_frect);
+    TEST(fr.x == -7.0f && fr.h == -7.0f, "frect missing key returns default");
+    TEST(!INI_SetPoint(NULL, "Geometry", "p", set_point), "point set NULL ini fails");
+    TEST(!INI_SetFPoint(ini, "Geometry", NULL, set_fpoint), "fpoint set NULL key fails");
+    TEST(!INI_SetRect(ini, "Geometry", NULL, set_rect), "rect set NULL key fails");
+    TEST(!INI_SetFRect(NULL, "Geometry", "fr", set_frect), "frect set NULL ini fails");
+
+    INI_Destroy(ini);
+    return TEST_COMPLETED;
+}
+
+static int SDLCALL test_set_get_enum(void* arg) {
+    (void)arg;
+    SDL_ini* ini = INI_Create();
+    static const char* const quality[] = {"low", "medium", "high", NULL};
+
+    INI_SetString(ini, "Video", "quality", "medium");
+    TEST(INI_GetEnum(ini, "Video", "quality", quality, -1) == 1, "enum parse medium");
+
+    INI_SetString(ini, "Video", "upper", "HIGH");
+    TEST(INI_GetEnum(ini, "Video", "upper", quality, -1) == 2, "enum parse is case-insensitive");
+
+    TEST(INI_SetEnum(ini, "Video", "set", quality, 0), "enum set low");
+    TEST_STR(INI_GetString(ini, "Video", "set", NULL), "low", "enum written as name");
+    TEST(INI_GetEnum(ini, "Video", "set", quality, -1) == 0, "enum round-trip low");
+
+    TEST(INI_SetEnum(ini, "Video", "set", quality, 2), "enum set high");
+    TEST(INI_GetEnum(ini, "Video", "set", quality, -1) == 2, "enum round-trip high");
+
+    INI_SetString(ini, "Video", "bogus", "ultra");
+    TEST(INI_GetEnum(ini, "Video", "bogus", quality, 1) == 1, "enum unknown name returns default");
+    TEST(INI_GetEnum(ini, "Video", "missing", quality, 1) == 1, "enum missing key returns default");
+    TEST(INI_GetEnum(ini, "Video", "quality", NULL, 1) == 1, "enum NULL names returns default");
+
+    TEST(!INI_SetEnum(ini, "Video", "invalid", quality, 3), "enum set index at terminator fails");
+    TEST(!INI_SetEnum(ini, "Video", "invalid", quality, 100), "enum set index past list fails");
+    TEST(!INI_SetEnum(ini, "Video", "invalid", quality, -1), "enum set negative index fails");
+    TEST(!INI_SetEnum(ini, "Video", "invalid", NULL, 0), "enum set NULL names fails");
+    TEST(!INI_HasKey(ini, "Video", "invalid"), "enum failed set leaves no key");
+
+    TEST(INI_GetEnum(NULL, "Video", "quality", quality, 1) == 1, "enum NULL ini returns default");
+    TEST(INI_GetEnum(ini, "Video", NULL, quality, 1) == 1, "enum NULL key returns default");
+    TEST(!INI_SetEnum(NULL, "Video", "quality", quality, 0), "enum set NULL ini fails");
+    TEST(!INI_SetEnum(ini, "Video", NULL, quality, 0), "enum set NULL key fails");
+
+    INI_Destroy(ini);
+    return TEST_COMPLETED;
+}
+
 static int SDLCALL test_deletion(void* arg) {
     (void)arg;
     SDL_ini* ini = INI_Create();
@@ -1296,6 +1654,12 @@ static const SDLTest_TestCaseReference* iniTestCases[] = {
     CASE(test_set_get_float, "Set/get and parse floats"),
     CASE(test_set_get_double, "Set/get and parse doubles"),
     CASE(test_set_get_boolean, "Set/get and parse booleans"),
+    CASE(test_set_get_keycode, "Set/get and parse keycodes"),
+    CASE(test_set_get_scancode, "Set/get and parse scancodes"),
+    CASE(test_set_get_gamepad, "Set/get and parse gamepad buttons and axes"),
+    CASE(test_set_get_color, "Set/get and parse colors"),
+    CASE(test_set_get_points_rects, "Set/get and parse points and rectangles"),
+    CASE(test_set_get_enum, "Set/get and parse enumerated names"),
     CASE(test_deletion, "Remove keys and sections"),
     CASE(test_enumeration, "Enumerate sections and keys"),
     CASE(test_callback_error_contracts, "Callback \"\" contract and remove error reporting"),
