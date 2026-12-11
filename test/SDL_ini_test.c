@@ -862,6 +862,43 @@ static int SDLCALL test_utf8_bom(void* arg) {
     return TEST_COMPLETED;
 }
 
+static int SDLCALL test_cr_only(void* arg) {
+    (void)arg;
+
+    // Lone CR (classic Mac) line endings split lines.
+    SDL_ini* ini = INI_LoadString("a=1\rb=2\r[Section]\rkey = value\r");
+    TEST(ini != NULL, "parse CR-only input");
+    if (ini) {
+        TEST_STR(INI_GetString(ini, NULL, "a", "?"), "1", "CR-only a parsed");
+        TEST_STR(INI_GetString(ini, NULL, "b", "?"), "2", "CR-only b parsed");
+        TEST_STR(INI_GetString(ini, "Section", "key", "?"), "value", "CR-only section key parsed");
+
+        // Save and reload round-trips the values.
+        char* str = INI_SaveString(ini);
+        TEST(str != NULL, "save CR-only input");
+        if (str) {
+            SDL_ini* reloaded = INI_LoadString(str);
+            TEST(reloaded != NULL, "reload CR-only output");
+            if (reloaded) {
+                TEST_STR(INI_GetString(reloaded, NULL, "b", "?"), "2", "CR-only round-trip");
+                INI_Destroy(reloaded);
+            }
+            SDL_free(str);
+        }
+        INI_Destroy(ini);
+    }
+
+    // Line numbers count lone CRs and CRLF pairs as single line breaks.
+    SDL_ClearError();
+    TEST(INI_LoadString("a=1\rb=2\r[bad\r") == NULL, "CR-only parse error");
+    TEST(SDL_strstr(SDL_GetError(), "line 3") != NULL, "CR-only error reports line 3");
+    SDL_ClearError();
+    TEST(INI_LoadString("a=1\r\nb=2\r\n[bad\r\n") == NULL, "CRLF parse error");
+    TEST(SDL_strstr(SDL_GetError(), "line 3") != NULL, "CRLF error reports line 3");
+
+    return TEST_COMPLETED;
+}
+
 static int SDLCALL test_merge(void* arg) {
     (void)arg;
 
@@ -1249,6 +1286,7 @@ static const SDLTest_TestCaseReference* iniTestCases[] = {
     CASE(test_has_section, "INI_HasSection"),
     CASE(test_crlf, "CRLF detection and round-trip"),
     CASE(test_utf8_bom, "Leading UTF-8 BOM is skipped"),
+    CASE(test_cr_only, "Lone CR line endings"),
     CASE(test_merge, "Merge INI files"),
     CASE(test_dirty_flag, "Dirty flag tracking"),
     CASE(test_save_string, "INI_SaveString round-trip"),

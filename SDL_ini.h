@@ -1033,11 +1033,19 @@ SDL_ini* INI_Load_IO(SDL_IOStream* src, bool closeio) {
     }
 
     while (line && *line) {
-        // End of Line
-        char* eol = SDL_strchr(line, '\n');
-        if (eol) {
-            *eol = '\0';
+        // End of Line: LF, CRLF, or a lone CR (classic Mac).
+        char* eol = line;
+        while (*eol && *eol != '\n' && *eol != '\r') {
+            eol++;
         }
+        char* next = NULL;
+        if (*eol == '\r' && eol[1] == '\n') {
+            next = eol + 2;
+        }
+        else if (*eol) {
+            next = eol + 1;
+        }
+        *eol = '\0';
 
         char* trimmed = INI__trim(line);
 
@@ -1059,7 +1067,7 @@ SDL_ini* INI_Load_IO(SDL_IOStream* src, bool closeio) {
             SDL_memset(item, 0, sizeof(*item));
             item->type = SDL_INI_ITEM_BLANK;
             sec->item_count++;
-            line = eol ? eol + 1 : NULL;
+            line = next;
             line_number++;
             continue;
         }
@@ -1089,7 +1097,7 @@ SDL_ini* INI_Load_IO(SDL_IOStream* src, bool closeio) {
                 return NULL;
             }
             sec->item_count++;
-            line = eol ? eol + 1 : NULL;
+            line = next;
             line_number++;
             continue;
         }
@@ -1126,7 +1134,7 @@ SDL_ini* INI_Load_IO(SDL_IOStream* src, bool closeio) {
                 SDL_free(data);
                 return NULL;
             }
-            line = eol ? eol + 1 : NULL;
+            line = next;
             line_number++;
             continue;
         }
@@ -1162,7 +1170,7 @@ SDL_ini* INI_Load_IO(SDL_IOStream* src, bool closeio) {
                 }
                 SDL_free(existing->value);
                 existing->value = new_value;
-                line = eol ? eol + 1 : NULL;
+                line = next;
                 line_number++;
                 continue;
             }
@@ -1190,7 +1198,7 @@ SDL_ini* INI_Load_IO(SDL_IOStream* src, bool closeio) {
         }
         // Lines without '=' are silently ignored.
 
-        line = eol ? eol + 1 : NULL;
+        line = next;
         line_number++;
     }
 
