@@ -217,6 +217,19 @@ const char* INI_GetString(const SDL_ini* ini, const char* section, const char* k
 Sint64 INI_GetInt(const SDL_ini* ini, const char* section, const char* key, Sint64 default_value);
 
 /**
+ * Get an unsigned 32-bit integer value from the INI.
+ *
+ * \param ini the SDL_ini to query.
+ * \param section section name (NULL or "" for the global section).
+ * \param key the key to look up.
+ * \param default_value returned when the key is not found, or its value is
+ *                      not a number in the range 0 to SDL_MAX_UINT32.
+ * \returns the parsed value, or default_value if not found.
+ * \see INI_GetInt()
+ */
+Uint32 INI_GetUint32(const SDL_ini* ini, const char* section, const char* key, Uint32 default_value);
+
+/**
  * Get a floating-point value from the INI.
  *
  * \param ini the SDL_ini to query.
@@ -1458,6 +1471,15 @@ Sint64 INI_GetInt(const SDL_ini* ini, const char* section, const char* key, Sint
         return default_value; // no digits parsed
     }
     return val;
+}
+
+Uint32 INI_GetUint32(const SDL_ini* ini, const char* section, const char* key, Uint32 default_value) {
+    // -1 is out of range, so it marks a missing or unparsable value.
+    Sint64 val = INI_GetInt(ini, section, key, -1);
+    if (val < 0 || val > (Sint64)SDL_MAX_UINT32) {
+        return default_value;
+    }
+    return (Uint32)val;
 }
 
 double INI_GetDouble(const SDL_ini* ini, const char* section, const char* key, double default_value) {

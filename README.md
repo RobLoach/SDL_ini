@@ -98,6 +98,7 @@ void INI_Destroy(SDL_ini *ini);
 
 const char *INI_GetString(const SDL_ini *ini, const char *section, const char *key, const char *default_value);
 Sint64 INI_GetInt(const SDL_ini *ini, const char *section, const char *key, Sint64 default_value);
+Uint32 INI_GetUint32(const SDL_ini *ini, const char *section, const char *key, Uint32 default_value);
 float INI_GetFloat(const SDL_ini *ini, const char *section, const char *key, float default_value);
 double INI_GetDouble(const SDL_ini *ini, const char *section, const char *key, double default_value);
 bool INI_GetBoolean(const SDL_ini *ini, const char *section, const char *key, bool default_value);
