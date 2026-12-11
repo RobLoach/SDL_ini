@@ -102,6 +102,16 @@ Uint32 INI_GetUint32(const SDL_ini *ini, const char *section, const char *key, U
 float INI_GetFloat(const SDL_ini *ini, const char *section, const char *key, float default_value);
 double INI_GetDouble(const SDL_ini *ini, const char *section, const char *key, double default_value);
 bool INI_GetBoolean(const SDL_ini *ini, const char *section, const char *key, bool default_value);
+SDL_Keycode INI_GetKeycode(const SDL_ini *ini, const char *section, const char *key, SDL_Keycode default_value);
+SDL_Scancode INI_GetScancode(const SDL_ini *ini, const char *section, const char *key, SDL_Scancode default_value);
+SDL_GamepadButton INI_GetGamepadButton(const SDL_ini *ini, const char *section, const char *key, SDL_GamepadButton default_value);
+SDL_GamepadAxis INI_GetGamepadAxis(const SDL_ini *ini, const char *section, const char *key, SDL_GamepadAxis default_value);
+SDL_Color INI_GetColor(const SDL_ini *ini, const char *section, const char *key, SDL_Color default_value);
+SDL_Point INI_GetPoint(const SDL_ini *ini, const char *section, const char *key, SDL_Point default_value);
+SDL_FPoint INI_GetFPoint(const SDL_ini *ini, const char *section, const char *key, SDL_FPoint default_value);
+SDL_Rect INI_GetRect(const SDL_ini *ini, const char *section, const char *key, SDL_Rect default_value);
+SDL_FRect INI_GetFRect(const SDL_ini *ini, const char *section, const char *key, SDL_FRect default_value);
+int INI_GetEnum(const SDL_ini *ini, const char *section, const char *key, const char *const *names, int default_value);
 
 // Query
 
@@ -118,6 +128,16 @@ bool INI_SetInt(SDL_ini *ini, const char *section, const char *key, Sint64 value
 bool INI_SetFloat(SDL_ini *ini, const char *section, const char *key, float value);
 bool INI_SetDouble(SDL_ini *ini, const char *section, const char *key, double value);
 bool INI_SetBoolean(SDL_ini *ini, const char *section, const char *key, bool value);
+bool INI_SetKeycode(SDL_ini *ini, const char *section, const char *key, SDL_Keycode value);
+bool INI_SetScancode(SDL_ini *ini, const char *section, const char *key, SDL_Scancode value);
+bool INI_SetGamepadButton(SDL_ini *ini, const char *section, const char *key, SDL_GamepadButton value);
+bool INI_SetGamepadAxis(SDL_ini *ini, const char *section, const char *key, SDL_GamepadAxis value);
+bool INI_SetColor(SDL_ini *ini, const char *section, const char *key, SDL_Color value);
+bool INI_SetPoint(SDL_ini *ini, const char *section, const char *key, SDL_Point value);
+bool INI_SetFPoint(SDL_ini *ini, const char *section, const char *key, SDL_FPoint value);
+bool INI_SetRect(SDL_ini *ini, const char *section, const char *key, SDL_Rect value);
+bool INI_SetFRect(SDL_ini *ini, const char *section, const char *key, SDL_FRect value);
+bool INI_SetEnum(SDL_ini *ini, const char *section, const char *key, const char *const *names, int value);
 bool INI_RemoveKey(SDL_ini *ini, const char *section, const char *key);
 bool INI_RemoveSection(SDL_ini *ini, const char *section);
 
