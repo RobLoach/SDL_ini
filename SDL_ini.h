@@ -253,7 +253,8 @@ bool INI_SavePref(SDL_ini* ini, const char* org, const char* app, const char* fi
  * Create an independent deep copy of an INI object.
  *
  * All sections, keys, values, comments, and blank lines are duplicated.
- * The clone starts with a clean dirty flag.
+ * The clone starts with a clean dirty flag and keeps the environment
+ * expansion setting.
  *
  * \param ini the SDL_ini to clone.
  * \returns a new SDL_ini on success, or NULL on failure; call SDL_GetError() for more information.
@@ -281,6 +282,13 @@ void INI_Destroy(SDL_ini* ini);
  *
  * Passing a NULL \c ini or \c key is not an error: default_value is
  * returned by design, and no error is set.
+ *
+ * When environment expansion is enabled, \c ${NAME} references in the value
+ * are replaced; the returned pointer then stays valid until the key is
+ * modified or removed, the INI is destroyed, or the key is read again after
+ * the referenced environment variables have changed.
+ *
+ * \see INI_SetEnvironmentExpansion()
  */
 const char* INI_GetString(const SDL_ini* ini, const char* section, const char* key, const char* default_value);
 
@@ -721,6 +729,46 @@ bool INI_IsDirty(const SDL_ini* ini);
 void INI_SetDirty(SDL_ini* ini, bool dirty);
 
 /**
+ * Enable or disable environment variable expansion. Disabled by default.
+ *
+ * When enabled, INI_GetString() and the typed getters built on it replace each
+ * \c ${NAME} in a value with the value of the environment variable NAME, as
+ * read from SDL_GetEnvironment(). For example, \c url = ${DB_HOST}:5432.
+ *
+ * - Unset variables expand to an empty string.
+ * - Expansion is a single pass; expanded text is not expanded again.
+ * - \c $${ produces a literal \c ${ .
+ * - A \c ${ without a closing \c } is left as-is.
+ *
+ * Stored values are never modified: saving, cloning, merging, enumeration,
+ * INI_HasValue() and INI_GetKeyValue() all see the raw \c ${NAME} text, so
+ * environment values are never written back to disk.
+ *
+ * While enabled, INI_GetString() (and every typed getter) updates a per-key
+ * cache inside the SDL_ini, so getters on the same SDL_ini are no longer safe
+ * to call concurrently from multiple threads without external locking.
+ *
+ * \warning Only enable this for trusted INI files. Anyone who can edit the
+ *          file can read any environment variable (including secrets) through
+ *          the values your application exposes.
+ *
+ * \param ini the SDL_ini to modify.
+ * \param enabled true to expand environment variables, false to disable.
+ * \see INI_GetEnvironmentExpansion()
+ * \see INI_GetString()
+ */
+void INI_SetEnvironmentExpansion(SDL_ini* ini, bool enabled);
+
+/**
+ * Check whether environment variable expansion is enabled.
+ *
+ * \param ini the SDL_ini to query.
+ * \returns true if enabled, false otherwise or if ini is NULL.
+ * \see INI_SetEnvironmentExpansion()
+ */
+bool INI_GetEnvironmentExpansion(const SDL_ini* ini);
+
+/**
  * Check whether a section exists and contains at least one key.
  *
  * Sections that hold only comments or blank lines are not considered present.
@@ -915,7 +963,8 @@ const char* INI_GetKey(const SDL_ini* ini, const char* section, int index);
  * \param ini the SDL_ini to query.
  * \param section section name (NULL or "" for the global section).
  * \param index zero-based index among key/value entries only.
- * \returns the value string, or NULL if out of range.
+ * \returns the raw value string (environment variables are never expanded),
+ *          or NULL if out of range.
  */
 const char* INI_GetKeyValue(const SDL_ini* ini, const char* section, int index);
 
@@ -974,6 +1023,7 @@ typedef struct SDL_ini_item {
     char* key; /* When the entry is a SDL_INI_ITEM_ENTRY, includes the key. */
     char* value; /* When the entry is a SDL_INI_ITEM_ENTRY, provides the value. */
     char* comment; /* When the entry is a SDL_INI_ITEM_COMMENT, this includes the full text, including ; or # prefix. */
+    char* expanded; /* Cached value with environment variables expanded, owned by the item. */
 } SDL_ini_item;
 
 /**
@@ -999,6 +1049,7 @@ struct SDL_ini {
     int section_capacity;
     bool crlf;
     bool dirty;
+    bool expand_env;
 };
 
 /**
@@ -1397,6 +1448,7 @@ static void INI__free_section_contents(SDL_ini_section* sec) {
         if (sec->items[i].type == SDL_INI_ITEM_ENTRY) {
             SDL_free(sec->items[i].key);
             SDL_free(sec->items[i].value);
+            SDL_free(sec->items[i].expanded);
         }
         else if (sec->items[i].type == SDL_INI_ITEM_COMMENT) {
             SDL_free(sec->items[i].comment);
@@ -1405,6 +1457,67 @@ static void INI__free_section_contents(SDL_ini_section* sec) {
     }
     SDL_free(sec->items);
     SDL_free(sec->name);
+}
+
+/**
+ * Return a newly allocated copy of value with each ${NAME} replaced by the
+ * environment variable NAME (empty if unset). "$${" yields a literal "${".
+ * An unterminated "${" is copied verbatim.
+ *
+ * \internal
+ */
+static char* INI__expand_env(const char* value) {
+    SDL_Environment* env = SDL_GetEnvironment();
+    size_t cap = SDL_strlen(value) + 1;
+    size_t len = 0;
+    char* out = (char*)SDL_malloc(cap);
+    if (!out) {
+        SDL_OutOfMemory();
+        return NULL;
+    }
+    const char* p = value;
+    while (*p) {
+        const char* text = p;
+        size_t n = 1;
+        const char* end = NULL;
+        if (p[0] == '$' && p[1] == '$' && p[2] == '{') {
+            text = p + 1; // "$${" -> "${"
+            n = 2;
+            p += 3;
+        }
+        else if (p[0] == '$' && p[1] == '{' && (end = SDL_strchr(p + 2, '}')) != NULL) {
+            char* name = SDL_strndup(p + 2, (size_t)(end - p - 2));
+            if (!name) {
+                SDL_free(out);
+                SDL_OutOfMemory();
+                return NULL;
+            }
+            text = env ? SDL_GetEnvironmentVariable(env, name) : NULL;
+            SDL_free(name);
+            if (!text) {
+                text = "";
+            }
+            n = SDL_strlen(text);
+            p = end + 1;
+        }
+        else {
+            p++;
+        }
+        if (len + n + 1 > cap) {
+            cap = (len + n + 1) * 2;
+            char* grown = (char*)SDL_realloc(out, cap);
+            if (!grown) {
+                SDL_free(out);
+                SDL_OutOfMemory();
+                return NULL;
+            }
+            out = grown;
+        }
+        SDL_memcpy(out + len, text, n);
+        len += n;
+    }
+    out[len] = '\0';
+    return out;
 }
 
 int INI_GetVersion(void) {
@@ -1870,6 +1983,7 @@ SDL_ini* INI_Clone(const SDL_ini* ini) {
     SDL_free(text);
     if (clone) {
         clone->dirty = false;
+        clone->expand_env = ini->expand_env;
     }
     return clone;
 }
@@ -1893,11 +2007,26 @@ const char* INI_GetString(const SDL_ini* ini, const char* section, const char* k
     if (!sec) {
         return default_value;
     }
-    const SDL_ini_item* item = INI__find_entry(sec, key);
+    SDL_ini_item* item = INI__find_entry(sec, key);
     if (!item) {
         return default_value;
     }
-    return item->value;
+    if (!ini->expand_env || !SDL_strstr(item->value, "${")) {
+        return item->value;
+    }
+    char* expanded = INI__expand_env(item->value);
+    if (!expanded) {
+        return item->value;
+    }
+    // Keep the cached copy when unchanged so earlier pointers stay valid.
+    if (item->expanded && SDL_strcmp(item->expanded, expanded) == 0) {
+        SDL_free(expanded);
+    }
+    else {
+        SDL_free(item->expanded);
+        item->expanded = expanded;
+    }
+    return item->expanded;
 }
 
 bool INI_HasSection(const SDL_ini* ini, const char* section) {
@@ -1952,6 +2081,16 @@ void INI_SetDirty(SDL_ini* ini, bool dirty) {
     if (ini) {
         ini->dirty = dirty;
     }
+}
+
+void INI_SetEnvironmentExpansion(SDL_ini* ini, bool enabled) {
+    if (ini) {
+        ini->expand_env = enabled;
+    }
+}
+
+bool INI_GetEnvironmentExpansion(const SDL_ini* ini) {
+    return ini && ini->expand_env;
 }
 
 Sint64 INI_GetInt(const SDL_ini* ini, const char* section, const char* key, Sint64 default_value) {
@@ -2216,6 +2355,8 @@ bool INI_SetString(SDL_ini* ini, const char* section, const char* key, const cha
         }
         SDL_free(item->value);
         item->value = new_value;
+        SDL_free(item->expanded);
+        item->expanded = NULL;
         ini->dirty = true;
         return true;
     }
@@ -2354,6 +2495,7 @@ bool INI_RemoveKey(SDL_ini* ini, const char* section, const char* key) {
             SDL_strcasecmp(sec->items[i].key, key) == 0) {
             SDL_free(sec->items[i].key);
             SDL_free(sec->items[i].value);
+            SDL_free(sec->items[i].expanded);
             // Shift remaining items down to preserve order.
             SDL_memmove(&sec->items[i], &sec->items[i + 1], (size_t)(sec->item_count - 1 - i) * sizeof(sec->items[0]));
             sec->item_count--;
