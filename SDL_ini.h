@@ -153,6 +153,18 @@ bool INI_Save_IO(SDL_ini* ini, SDL_IOStream* dst, bool closeio);
 /**
  * Save an INI object to a filesystem path.
  *
+ * The file is replaced safely: the INI is first written in full to a
+ * temporary file next to the target, named `<file>.tmp`, which is then
+ * renamed over `file`. If anything fails, the temporary file is removed,
+ * the original file is left untouched and the dirty flag stays set. The
+ * dirty flag is cleared only on success.
+ *
+ * This protects the original file against crashes and failed writes, such
+ * as a full disk. SDL offers no way to flush the file to disk, so it may not
+ * survive a power loss on every filesystem. Because the file is replaced,
+ * it gets default permissions, and a symbolic link at `file` is replaced by
+ * a regular file rather than written through.
+ *
  * \param ini the SDL_ini to write.
  * \param file the path to write to.
  * \returns true on success or false on failure; call SDL_GetError() for more information.
@@ -1731,11 +1743,43 @@ bool INI_Save_IO(SDL_ini* ini, SDL_IOStream* dst, bool closeio) {
 }
 
 bool INI_Save(SDL_ini* ini, const char* file) {
-    SDL_IOStream* io = SDL_IOFromFile(file, "w");
-    if (!io) {
+    if (!ini || !file) {
+        return SDL_SetError("INI_Save: invalid arguments");
+    }
+
+    char* text = INI_SaveString(ini);
+    if (!text) {
         return false;
     }
-    return INI_Save_IO(ini, io, true);
+    char* tmp = NULL;
+    if (SDL_asprintf(&tmp, "%s.tmp", file) < 0) {
+        SDL_free(text);
+        return false; // SDL_OutOfMemory() already set
+    }
+
+    // Write the whole text to "<file>.tmp", then rename it over the target so
+    // a failed write never leaves the original file truncated.
+    bool result = false;
+    SDL_IOStream* io = SDL_IOFromFile(tmp, "w");
+    if (io) {
+        size_t len = SDL_strlen(text);
+        bool written = SDL_WriteIO(io, text, len) == len;
+        bool closed = SDL_CloseIO(io);
+        // SDL_WriteIO(), SDL_CloseIO() and SDL_RenamePath() set the error.
+        if (written && closed) {
+            result = SDL_RenamePath(tmp, file);
+        }
+        if (!result) {
+            SDL_RemovePath(tmp);
+        }
+    }
+
+    SDL_free(tmp);
+    SDL_free(text);
+    if (result) {
+        ini->dirty = false;
+    }
+    return result;
 }
 
 char* INI_SaveString(SDL_ini* ini) {

@@ -12,6 +12,7 @@ A lightweight, single-header C library for reading and writing **INI configurati
 - **Quoted Values**: Values can be wrapped in `"double quotes"` to preserve leading/trailing whitespace
 - **Globals**: A `NULL` section appears before the first `[section]`
 - **Enumeration**: Iterate through sections and keys with callbacks
+- **Safe Saving**: `INI_Save()` writes to `<file>.tmp` and renames it over the target, so a failed save never truncates the original
 
 ## Usage
 
@@ -198,6 +199,7 @@ vsync = off
 - Lines without an `=` (that aren't a section or comment) are silently dropped
 - Inline comments are not supported: `key = value ; note` stores `value ; note` as the value
 - `INI_Merge()` copies only key/value entries; comments and blank lines from the source are dropped
+- `INI_Save()` cannot flush to disk, so the original file may not survive a power loss on every filesystem; the replaced file gets default permissions, and a symlink is replaced by a regular file
 
 ## Building
 
