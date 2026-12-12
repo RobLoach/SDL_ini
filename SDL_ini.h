@@ -222,6 +222,7 @@ bool INI_SaveStorage(SDL_ini* ini, SDL_Storage* storage, const char* path);
  * Load an INI file from the user's preference directory.
  *
  * The path is built from SDL_GetPrefPath(org, app) followed by file.
+ * SDL_GetPrefPath() creates the preference directory if it does not exist.
  *
  * \param org the name of your organization.
  * \param app the name of your application.
