@@ -1243,7 +1243,8 @@ static bool INI__needs_quoting(const char* s) {
  *
  * An inline comment starts at a ; or # that is preceded by whitespace, is not
  * the first character of the value, and is outside a quoted value. A value
- * starting with a double quote is quoted up to its closing quote.
+ * starting with a double quote is quoted up to its closing quote, or to the
+ * end of the line if the quote is never closed.
  *
  * \returns a pointer to the ; or # that starts the comment, or NULL if there is none.
  *
@@ -1261,6 +1262,10 @@ static char* INI__find_inline_comment(char* s) {
                 p = q;
                 break;
             }
+        }
+        if (p == s) {
+            // Unterminated quote: the rest of the line is part of the value.
+            return NULL;
         }
     }
     if (*p == '\0') {
@@ -1647,10 +1652,9 @@ SDL_ini* INI_Load_IO(SDL_IOStream* src, bool closeio) {
                 }
                 SDL_free(existing->value);
                 existing->value = new_value;
-                if (new_comment) {
-                    SDL_free(existing->comment);
-                    existing->comment = new_comment;
-                }
+                // The later line wins, including its inline comment (or lack of one).
+                SDL_free(existing->comment);
+                existing->comment = new_comment;
                 line = next;
                 line_number++;
                 continue;

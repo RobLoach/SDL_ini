@@ -1888,6 +1888,24 @@ static int SDLCALL test_inline_comments(void* arg) {
         }
         INI_Destroy(ini);
     }
+    ini = INI_LoadString("a = 1 ; one\na = 2\n");
+    TEST(ini != NULL, "parse duplicate key without later comment");
+    if (ini) {
+        char* output = INI_SaveString(ini);
+        if (output) {
+            TEST_STR(output, "a = 2\n", "duplicate key drops earlier inline comment");
+            SDL_free(output);
+        }
+        INI_Destroy(ini);
+    }
+
+    // An unterminated quote keeps the rest of the line as the value.
+    ini = INI_LoadString("a = \"abc ; def\n");
+    TEST(ini != NULL, "parse unterminated quote");
+    if (ini) {
+        TEST_STR(INI_GetString(ini, NULL, "a", "?"), "\"abc ; def", "unterminated quote has no inline comment");
+        INI_Destroy(ini);
+    }
 
     // Merge copies inline comments from the source.
     SDL_ini* a = INI_LoadString("[S]\nk = 1 ; dest\nkeep = 2 ; kept\n");
