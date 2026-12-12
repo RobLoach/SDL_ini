@@ -490,6 +490,27 @@ SDL_FRect INI_GetFRect(const SDL_ini* ini, const char* section, const char* key,
 int INI_GetEnum(const SDL_ini* ini, const char* section, const char* key, const char* const* names, int default_value);
 
 /**
+ * Get the comment attached to a key, or to the start of a section.
+ *
+ * With a key, this is the contiguous block of comment lines directly above
+ * the key's entry. With a NULL key, it is the contiguous block of comment
+ * lines at the start of the section, directly after its header (for the
+ * global section, at the top of the file). A blank line ends the block.
+ *
+ * Lines are joined with "\n". The leading ';' or '#' of each line, and one
+ * space following it, are removed.
+ *
+ * \param ini the SDL_ini to query.
+ * \param section section name (NULL or "" for the global section).
+ * \param key the key whose comment to get, or NULL for the section comment.
+ * \returns a newly allocated string that must be freed with SDL_free(), or
+ *          NULL when there is no comment, the key or section is not found,
+ *          or ini is NULL.
+ * \see INI_SetComment()
+ */
+char* INI_GetComment(const SDL_ini* ini, const char* section, const char* key);
+
+/**
  * Set a string value in the INI.
  *
  * The section is created if it does not exist.
@@ -701,6 +722,32 @@ bool INI_SetFRect(SDL_ini* ini, const char* section, const char* key, SDL_FRect 
  * \see INI_GetEnum()
  */
 bool INI_SetEnum(SDL_ini* ini, const char* section, const char* key, const char* const* names, int value);
+
+/**
+ * Set the comment attached to a key, or to the start of a section.
+ *
+ * With a key, this replaces the contiguous block of comment lines directly
+ * above the key's entry; the key must already exist. With a NULL key, it
+ * replaces the contiguous block of comment lines at the start of the
+ * section, directly after its header (for the global section, at the top of
+ * the file), and the section is created if it does not exist. A blank line
+ * ends the block, so comments past it are left alone. Removing a comment
+ * never creates a section.
+ *
+ * The comment is split on "\n", "\r\n" or "\r", and each line is written as
+ * "; <text>". A line that already starts with ';' or '#' is kept as-is, and
+ * an empty line becomes ";". Trailing whitespace is removed from each line,
+ * and a single line break at the very end of the comment is ignored.
+ *
+ * \param ini the SDL_ini to modify.
+ * \param section section name (NULL or "" for the global section).
+ * \param key the key whose comment to set, or NULL for the section comment.
+ * \param comment the comment text. NULL or "" removes the existing comment.
+ * \returns true on success or false on failure; call SDL_GetError() for
+ *          more information.
+ * \see INI_GetComment()
+ */
+bool INI_SetComment(SDL_ini* ini, const char* section, const char* key, const char* comment);
 
 /**
  * Check whether the INI has been modified since creation or last load.
@@ -1312,6 +1359,119 @@ static SDL_ini_item* INI__find_entry(const SDL_ini_section* sec, const char* key
         }
     }
     return NULL;
+}
+
+/**
+ * Find the contiguous block of COMMENT items directly above a key's entry, or
+ * at the start of the section when key is NULL.
+ *
+ * \returns false when key is not NULL and is not found in the section.
+ *
+ * \internal
+ */
+static bool INI__find_comment_block(const SDL_ini_section* sec, const char* key, int* start, int* count) {
+    int end = 0;
+    if (key) {
+        const SDL_ini_item* entry = INI__find_entry(sec, key);
+        if (!entry) {
+            return false;
+        }
+        end = (int)(entry - sec->items);
+        *start = end;
+        while (*start > 0 && sec->items[*start - 1].type == SDL_INI_ITEM_COMMENT) {
+            --*start;
+        }
+    }
+    else {
+        while (end < sec->item_count && sec->items[end].type == SDL_INI_ITEM_COMMENT) {
+            ++end;
+        }
+        *start = 0;
+    }
+    *count = end - *start;
+    return true;
+}
+
+/**
+ * Free an array of lines from INI__split_comment().
+ *
+ * \internal
+ */
+static void INI__free_lines(char** lines, int count) {
+    for (int i = 0; i < count; ++i) {
+        SDL_free(lines[i]);
+    }
+    SDL_free(lines);
+}
+
+/**
+ * Split comment text into formatted comment lines, each starting with ; or #.
+ *
+ * Lines break on LF, CRLF or a lone CR, so no line can hold a line break and
+ * become a non-comment line when saved. Trailing whitespace is trimmed, as the
+ * parser would, and a single line break at the end of the text is ignored.
+ *
+ * \returns false on OOM. On success, *lines is NULL when *count is 0.
+ *
+ * \internal
+ */
+static bool INI__split_comment(const char* comment, char*** lines, int* count) {
+    *lines = NULL;
+    *count = 0;
+    if (comment[0] == '\0') {
+        return true;
+    }
+
+    int total = 1;
+    for (const char* p = comment; *p; ++p) {
+        if (*p == '\r' && p[1] == '\n') {
+            ++p;
+        }
+        if ((*p == '\n' || *p == '\r') && p[1] != '\0') {
+            ++total;
+        }
+    }
+
+    char** out = (char**)SDL_calloc((size_t)total, sizeof(*out));
+    if (!out) {
+        return SDL_OutOfMemory();
+    }
+
+    const char* p = comment;
+    for (int i = 0; i < total; ++i) {
+        size_t len = 0;
+        while (p[len] && p[len] != '\n' && p[len] != '\r') {
+            ++len;
+        }
+        const char* next = p + len;
+        if (*next == '\r' && next[1] == '\n') {
+            next += 2;
+        }
+        else if (*next) {
+            next += 1;
+        }
+        while (len > 0 && (p[len - 1] == ' ' || p[len - 1] == '\t')) {
+            --len;
+        }
+
+        // Keep lines that are already comments, otherwise add the "; " prefix.
+        bool keep = (len > 0 && (p[0] == ';' || p[0] == '#'));
+        const char* prefix = keep ? "" : (len > 0 ? "; " : ";");
+        size_t prefix_len = SDL_strlen(prefix);
+        out[i] = (char*)SDL_malloc(prefix_len + len + 1);
+        if (!out[i]) {
+            INI__free_lines(out, i);
+            return SDL_OutOfMemory();
+        }
+        SDL_memcpy(out[i], prefix, prefix_len);
+        SDL_memcpy(out[i] + prefix_len, p, len);
+        out[i][prefix_len + len] = '\0';
+        p = next;
+    }
+
+    *lines = out;
+    *count = total;
+    return true;
 }
 
 /**
@@ -2187,6 +2347,45 @@ int INI_GetEnum(const SDL_ini* ini, const char* section, const char* key, const 
     return default_value;
 }
 
+char* INI_GetComment(const SDL_ini* ini, const char* section, const char* key) {
+    if (!ini) {
+        return NULL;
+    }
+    const SDL_ini_section* sec = INI__find_section(ini, section);
+    int start = 0;
+    int count = 0;
+    if (!sec || !INI__find_comment_block(sec, key, &start, &count) || count == 0) {
+        return NULL;
+    }
+
+    // Strip the ; or # prefix and one following space from each line.
+    size_t size = 0;
+    for (int i = start; i < start + count; ++i) {
+        const char* text = sec->items[i].comment + 1;
+        if (*text == ' ') {
+            ++text;
+        }
+        size += SDL_strlen(text) + 1;
+    }
+    char* out = (char*)SDL_malloc(size);
+    if (!out) {
+        SDL_OutOfMemory();
+        return NULL;
+    }
+    char* d = out;
+    for (int i = start; i < start + count; ++i) {
+        const char* text = sec->items[i].comment + 1;
+        if (*text == ' ') {
+            ++text;
+        }
+        size_t len = SDL_strlen(text);
+        SDL_memcpy(d, text, len);
+        d += len;
+        *d++ = (i < start + count - 1) ? '\n' : '\0';
+    }
+    return out;
+}
+
 bool INI_SetString(SDL_ini* ini, const char* section, const char* key, const char* value) {
     if (!ini || !key) {
         return SDL_SetError("INI_SetString: invalid arguments");
@@ -2339,6 +2538,87 @@ bool INI_SetEnum(SDL_ini* ini, const char* section, const char* key, const char*
         }
     }
     return INI_SetString(ini, section, key, names[value]);
+}
+
+bool INI_SetComment(SDL_ini* ini, const char* section, const char* key, const char* comment) {
+    if (!ini) {
+        return SDL_SetError("INI_SetComment: invalid arguments");
+    }
+    if (!comment) {
+        comment = "";
+    }
+
+    const char* sec_name = INI__section_name(section);
+    SDL_ini_section* sec = INI__find_section(ini, sec_name);
+    if (key) {
+        if (!sec || !INI__find_entry(sec, key)) {
+            return SDL_SetError("INI_SetComment: key not found");
+        }
+    }
+    else if (!sec && !INI__valid_section_name(sec_name)) {
+        return SDL_SetError("INI_SetComment: section name contains INI syntax characters or padding whitespace");
+    }
+
+    char** lines = NULL;
+    int line_count = 0;
+    if (!INI__split_comment(comment, &lines, &line_count)) {
+        return false;
+    }
+
+    // Removing a comment from a section that doesn't exist is a no-op.
+    if (!sec && line_count == 0) {
+        return true;
+    }
+    if (!sec) {
+        sec = INI__get_or_create_section(ini, sec_name);
+        if (!sec) {
+            INI__free_lines(lines, line_count);
+            return false;
+        }
+    }
+
+    int start = 0;
+    int old_count = 0;
+    INI__find_comment_block(sec, key, &start, &old_count);
+
+    // Leave the INI clean when the comment is unchanged.
+    bool same = (old_count == line_count);
+    for (int i = 0; same && i < line_count; ++i) {
+        same = (SDL_strcmp(sec->items[start + i].comment, lines[i]) == 0);
+    }
+    if (same) {
+        INI__free_lines(lines, line_count);
+        return true;
+    }
+
+    int new_item_count = sec->item_count - old_count + line_count;
+    if (new_item_count > sec->item_capacity) {
+        SDL_ini_item* tmp = (SDL_ini_item*)SDL_realloc(
+            sec->items,
+            (size_t)new_item_count * sizeof(*tmp));
+        if (!tmp) {
+            INI__free_lines(lines, line_count);
+            return SDL_OutOfMemory();
+        }
+        sec->items = tmp;
+        sec->item_capacity = new_item_count;
+    }
+
+    // Replace the old block with the new lines, shifting the items after it.
+    for (int i = start; i < start + old_count; ++i) {
+        SDL_free(sec->items[i].comment);
+    }
+    SDL_memmove(&sec->items[start + line_count], &sec->items[start + old_count], (size_t)(sec->item_count - start - old_count) * sizeof(sec->items[0]));
+    for (int i = 0; i < line_count; ++i) {
+        SDL_ini_item* item = &sec->items[start + i];
+        SDL_memset(item, 0, sizeof(*item));
+        item->type = SDL_INI_ITEM_COMMENT;
+        item->comment = lines[i];
+    }
+    SDL_free(lines);
+    sec->item_count = new_item_count;
+    ini->dirty = true;
+    return true;
 }
 
 bool INI_RemoveKey(SDL_ini* ini, const char* section, const char* key) {

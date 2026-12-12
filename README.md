@@ -116,6 +116,7 @@ SDL_FPoint INI_GetFPoint(const SDL_ini *ini, const char *section, const char *ke
 SDL_Rect INI_GetRect(const SDL_ini *ini, const char *section, const char *key, SDL_Rect default_value);
 SDL_FRect INI_GetFRect(const SDL_ini *ini, const char *section, const char *key, SDL_FRect default_value);
 int INI_GetEnum(const SDL_ini *ini, const char *section, const char *key, const char *const *names, int default_value);
+char *INI_GetComment(const SDL_ini *ini, const char *section, const char *key);
 
 // Query
 
@@ -142,6 +143,7 @@ bool INI_SetFPoint(SDL_ini *ini, const char *section, const char *key, SDL_FPoin
 bool INI_SetRect(SDL_ini *ini, const char *section, const char *key, SDL_Rect value);
 bool INI_SetFRect(SDL_ini *ini, const char *section, const char *key, SDL_FRect value);
 bool INI_SetEnum(SDL_ini *ini, const char *section, const char *key, const char *const *names, int value);
+bool INI_SetComment(SDL_ini *ini, const char *section, const char *key, const char *comment);
 bool INI_RemoveKey(SDL_ini *ini, const char *section, const char *key);
 bool INI_RemoveSection(SDL_ini *ini, const char *section);
 
