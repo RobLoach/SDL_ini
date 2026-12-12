@@ -740,9 +740,13 @@ void INI_SetDirty(SDL_ini* ini, bool dirty);
  * - \c $${ produces a literal \c ${ .
  * - A \c ${ without a closing \c } is left as-is.
  *
- * Stored values are never modified: saving, cloning, merging, enumeration and
- * INI_GetKeyValue() all see the raw \c ${NAME} text, so environment values are
- * never written back to disk.
+ * Stored values are never modified: saving, cloning, merging, enumeration,
+ * INI_HasValue() and INI_GetKeyValue() all see the raw \c ${NAME} text, so
+ * environment values are never written back to disk.
+ *
+ * While enabled, INI_GetString() (and every typed getter) updates a per-key
+ * cache inside the SDL_ini, so getters on the same SDL_ini are no longer safe
+ * to call concurrently from multiple threads without external locking.
  *
  * \warning Only enable this for trusted INI files. Anyone who can edit the
  *          file can read any environment variable (including secrets) through

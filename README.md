@@ -206,7 +206,8 @@ INI_SetEnvironmentExpansion(ini, true);
 const char *url = INI_GetString(ini, "Database", "database_url", NULL);
 ```
 
-- `INI_GetString()` and the typed getters expand values; `INI_GetKeyValue()`, enumeration, merging, cloning and saving always use the raw `${NAME}` text, so environment values are never written back to disk
+- `INI_GetString()` and the typed getters expand values; `INI_HasValue()`, `INI_GetKeyValue()`, enumeration, merging, cloning and saving always use the raw `${NAME}` text, so environment values are never written back to disk
+- While enabled, getters update an internal cache, so lock around concurrent reads of the same `SDL_ini` from multiple threads
 - Unset variables expand to an empty string, `$${` yields a literal `${`, and a `${` without `}` is left as-is
 - Expansion is a single pass: text coming from a variable is not expanded again
 

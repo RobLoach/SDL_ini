@@ -1786,7 +1786,10 @@ static int SDLCALL test_environment_expansion(void* arg) {
         "nested = ${SDL_INI_TEST_NESTED}\n"
         "escaped = $${SDL_INI_TEST_HOST}\n"
         "malformed = ${SDL_INI_TEST_HOST\n"
-        "port = ${SDL_INI_TEST_PORT}\n");
+        "port = ${SDL_INI_TEST_PORT}\n"
+        "color = ${SDL_INI_TEST_COLOR}\n"
+        "rect = ${SDL_INI_TEST_PORT}, 0, ${SDL_INI_TEST_PORT}, 1\n"
+        "mode = ${SDL_INI_TEST_MODE}\n");
     TEST(ini != NULL, "load INI with ${} references");
     if (!ini) {
         return TEST_ABORTED;
@@ -1809,6 +1812,22 @@ static int SDLCALL test_environment_expansion(void* arg) {
     // Typed getters go through INI_GetString.
     SDL_SetEnvironmentVariable(env, "SDL_INI_TEST_PORT", "5432", true);
     TEST(INI_GetInt(ini, NULL, "port", 0) == 5432, "GetInt expands environment variables");
+    TEST(INI_GetUint32(ini, NULL, "port", 0) == 5432, "GetUint32 expands environment variables");
+    SDL_SetEnvironmentVariable(env, "SDL_INI_TEST_COLOR", "#102030", true);
+    SDL_Color def_color = {0, 0, 0, 0};
+    SDL_Color color = INI_GetColor(ini, NULL, "color", def_color);
+    TEST(color.r == 0x10 && color.g == 0x20 && color.b == 0x30 && color.a == 255, "GetColor expands environment variables");
+    SDL_Rect def_rect = {0, 0, 0, 0};
+    SDL_Rect rect = INI_GetRect(ini, NULL, "rect", def_rect);
+    TEST(rect.x == 5432 && rect.y == 0 && rect.w == 5432 && rect.h == 1, "GetRect expands multiple references");
+    SDL_SetEnvironmentVariable(env, "SDL_INI_TEST_MODE", "fast", true);
+    const char* const modes[] = {"slow", "fast", NULL};
+    TEST(INI_GetEnum(ini, NULL, "mode", modes, -1) == 1, "GetEnum expands environment variables");
+
+    // Changing the environment is picked up on the next read.
+    SDL_SetEnvironmentVariable(env, "SDL_INI_TEST_HOST", "db.remote", true);
+    TEST_STR(INI_GetString(ini, NULL, "url", "?"), "db.remote:5432", "changed variable is re-expanded");
+    SDL_SetEnvironmentVariable(env, "SDL_INI_TEST_HOST", "db.local", true);
 
     // Raw values are never replaced.
     TEST_STR(INI_GetKeyValue(ini, NULL, 0), "${SDL_INI_TEST_HOST}:5432", "GetKeyValue returns raw value");
@@ -1835,6 +1854,8 @@ static int SDLCALL test_environment_expansion(void* arg) {
     SDL_UnsetEnvironmentVariable(env, "SDL_INI_TEST_HOST");
     SDL_UnsetEnvironmentVariable(env, "SDL_INI_TEST_NESTED");
     SDL_UnsetEnvironmentVariable(env, "SDL_INI_TEST_PORT");
+    SDL_UnsetEnvironmentVariable(env, "SDL_INI_TEST_COLOR");
+    SDL_UnsetEnvironmentVariable(env, "SDL_INI_TEST_MODE");
     return TEST_COMPLETED;
 }
 
