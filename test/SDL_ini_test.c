@@ -1545,6 +1545,67 @@ static int SDLCALL test_pref(void* arg) {
     return TEST_COMPLETED;
 }
 
+static int SDLCALL test_safe_save(void* arg) {
+    (void)arg;
+    const char* path = "test_safe_save.ini";
+    const char* tmp = "test_safe_save.ini.tmp";
+    const char* original = "[Video]\nwidth = 640\n";
+
+    SDL_ini* ini = INI_Create();
+    INI_SetString(ini, "Video", "width", "1920");
+
+    // NULL arguments fail without creating anything.
+    TEST(!INI_Save(NULL, path), "Save NULL ini fails");
+    TEST(!INI_Save(ini, NULL), "Save NULL file fails");
+    TEST(!SDL_GetPathInfo(path, NULL), "NULL Save creates no file");
+    TEST(INI_IsDirty(ini), "NULL Save keeps dirty flag");
+
+    // Saving into a missing directory fails and keeps the dirty flag.
+    SDL_ClearError();
+    TEST(!INI_Save(ini, "no/such/dir/settings.ini"), "Save into missing directory fails");
+    TEST(SDL_GetError()[0] != '\0', "Save into missing directory sets an error");
+    TEST(INI_IsDirty(ini), "failed Save keeps dirty flag");
+
+    // Save succeeds, leaves no temp file and clears the dirty flag.
+    TEST(INI_Save(ini, path), "Save succeeds");
+    TEST(!SDL_GetPathInfo(tmp, NULL), "Save leaves no temp file");
+    TEST(!INI_IsDirty(ini), "Save clears dirty flag");
+    SDL_ini* loaded = INI_Load(path);
+    TEST(loaded != NULL, "load saved file");
+    TEST_STR(INI_GetString(loaded, "Video", "width", "?"), "1920", "saved file round-trip");
+    INI_Destroy(loaded);
+
+    // Saving over an existing file replaces it.
+    TEST(SDL_SaveFile(path, original, SDL_strlen(original)), "write original file");
+    INI_SetString(ini, "Audio", "volume", "85");
+    TEST(INI_Save(ini, path), "Save over existing file succeeds");
+    TEST(!SDL_GetPathInfo(tmp, NULL), "Save over existing file leaves no temp file");
+    loaded = INI_Load(path);
+    TEST(loaded != NULL, "load replaced file");
+    TEST_STR(INI_GetString(loaded, "Video", "width", "?"), "1920", "replaced file has new width");
+    TEST_STR(INI_GetString(loaded, "Audio", "volume", "?"), "85", "replaced file has new key");
+    INI_Destroy(loaded);
+
+    // A temp file that can't be opened leaves the original untouched.
+    TEST(SDL_SaveFile(path, original, SDL_strlen(original)), "write original file again");
+    TEST(SDL_CreateDirectory(tmp), "create directory in the temp file's place");
+    INI_SetString(ini, "Video", "width", "3840");
+    SDL_ClearError();
+    TEST(!INI_Save(ini, path), "Save fails when the temp file can't be opened");
+    TEST(SDL_GetError()[0] != '\0', "failed Save sets an error");
+    TEST(INI_IsDirty(ini), "failed Save keeps dirty flag");
+    char* content = (char*)SDL_LoadFile(path, NULL);
+    TEST_STR(content, original, "failed Save leaves the original file untouched");
+    SDL_free(content);
+
+    // Clean up.
+    TEST(SDL_RemovePath(tmp), "remove temp directory");
+    TEST(SDL_RemovePath(path), "remove saved file");
+    INI_Destroy(ini);
+
+    return TEST_COMPLETED;
+}
+
 static int SDLCALL test_loop_utilities(void* arg) {
     (void)arg;
     SDL_ini* ini = INI_Create();
@@ -1815,6 +1876,7 @@ static const SDLTest_TestCaseReference* iniTestCases[] = {
     CASE(test_save_string, "INI_SaveString round-trip"),
     CASE(test_storage, "INI_LoadStorage/INI_SaveStorage round-trip"),
     CASE(test_pref, "INI_LoadPref/INI_SavePref round-trip"),
+    CASE(test_safe_save, "INI_Save replaces the file safely"),
     CASE(test_loop_utilities, "Index-based loop utilities"),
     CASE(test_clone, "INI_Clone deep copy"),
     CASE(test_global_after_named, "Global keys set after named section round-trip"),
