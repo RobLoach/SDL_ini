@@ -1354,6 +1354,15 @@ static int SDLCALL test_set_comment_dirty(void* arg) {
     TEST(INI_SetComment(ini, "Sec", "key", NULL) == true, "remove missing comment");
     TEST(INI_IsDirty(ini) == false, "removing nothing leaves INI clean");
 
+    // Section comments.
+    TEST(INI_SetComment(ini, "Missing", NULL, NULL) == true, "remove comment from missing section");
+    TEST(INI_IsDirty(ini) == false, "removing from a missing section leaves INI clean");
+    TEST(INI_SetComment(ini, "Sec", NULL, "header") == true, "add section comment");
+    TEST(INI_IsDirty(ini) == true, "added section comment marks dirty");
+    INI_SetDirty(ini, false);
+    TEST(INI_SetComment(ini, "Sec", NULL, "header\n") == true, "set unchanged section comment");
+    TEST(INI_IsDirty(ini) == false, "unchanged section comment leaves INI clean");
+
     INI_Destroy(ini);
     return TEST_COMPLETED;
 }
