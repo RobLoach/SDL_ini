@@ -709,7 +709,8 @@ bool INI_SetFRect(SDL_ini* ini, const char* section, const char* key, SDL_FRect 
 bool INI_SetEnum(SDL_ini* ini, const char* section, const char* key, const char* const* names, int value);
 
 /**
- * Check whether the INI has been modified since creation or last load.
+ * Check whether the INI has been modified since creation, last load, or last
+ * successful save.
  *
  * \param ini the SDL_ini to query.
  * \returns true if any key has been set, removed, or a section removed.
