@@ -170,6 +170,85 @@ bool INI_Save(SDL_ini* ini, const char* file);
 char* INI_SaveString(SDL_ini* ini);
 
 /**
+ * Load an INI file from an SDL_Storage container.
+ *
+ * The caller owns the storage: open it, wait until SDL_StorageReady()
+ * returns true, and close it when done. The call fails if the storage is
+ * not ready yet.
+ *
+ * \code
+ * SDL_Storage* storage = SDL_OpenUserStorage("MyOrg", "MyGame", 0);
+ * while (!SDL_StorageReady(storage)) {
+ *     SDL_Delay(1);
+ * }
+ * SDL_ini* ini = INI_LoadStorage(storage, "settings.ini");
+ * SDL_CloseStorage(storage);
+ * \endcode
+ *
+ * \param storage the SDL_Storage to read from.
+ * \param path the storage-relative path of the INI file.
+ * \returns a new SDL_ini on success, or NULL on failure; call SDL_GetError() for more information.
+ * \see INI_SaveStorage()
+ * \see INI_Load()
+ */
+SDL_ini* INI_LoadStorage(SDL_Storage* storage, const char* path);
+
+/**
+ * Save an INI object to an SDL_Storage container.
+ *
+ * The caller owns the storage: open it, wait until SDL_StorageReady()
+ * returns true, and close it when done. Closing the storage may be what
+ * commits the write. The dirty flag is cleared only on success.
+ *
+ * \code
+ * SDL_Storage* storage = SDL_OpenUserStorage("MyOrg", "MyGame", 0);
+ * while (!SDL_StorageReady(storage)) {
+ *     SDL_Delay(1);
+ * }
+ * INI_SaveStorage(ini, storage, "settings.ini");
+ * SDL_CloseStorage(storage);
+ * \endcode
+ *
+ * \param ini the SDL_ini to write.
+ * \param storage the SDL_Storage to write to.
+ * \param path the storage-relative path to write to.
+ * \returns true on success or false on failure; call SDL_GetError() for more information.
+ * \see INI_LoadStorage()
+ * \see INI_Save()
+ */
+bool INI_SaveStorage(SDL_ini* ini, SDL_Storage* storage, const char* path);
+
+/**
+ * Load an INI file from the user's preference directory.
+ *
+ * The path is built from SDL_GetPrefPath(org, app) followed by file.
+ *
+ * \param org the name of your organization.
+ * \param app the name of your application.
+ * \param file the file name within the preference directory.
+ * \returns a new SDL_ini on success, or NULL on failure; call SDL_GetError() for more information.
+ * \see INI_SavePref()
+ * \see INI_Load()
+ */
+SDL_ini* INI_LoadPref(const char* org, const char* app, const char* file);
+
+/**
+ * Save an INI object to the user's preference directory.
+ *
+ * The path is built from SDL_GetPrefPath(org, app) followed by file. The
+ * dirty flag is cleared only on success.
+ *
+ * \param ini the SDL_ini to write.
+ * \param org the name of your organization.
+ * \param app the name of your application.
+ * \param file the file name within the preference directory.
+ * \returns true on success or false on failure; call SDL_GetError() for more information.
+ * \see INI_LoadPref()
+ * \see INI_Save()
+ */
+bool INI_SavePref(SDL_ini* ini, const char* org, const char* app, const char* file);
+
+/**
  * Create an independent deep copy of an INI object.
  *
  * All sections, keys, values, comments, and blank lines are duplicated.
@@ -1675,6 +1754,100 @@ char* INI_SaveString(SDL_ini* ini) {
     ini->dirty = was_dirty;
     SDL_SeekIO(out, 0, SDL_IO_SEEK_SET);
     return (char*)SDL_LoadFile_IO(out, NULL, true);
+}
+
+SDL_ini* INI_LoadStorage(SDL_Storage* storage, const char* path) {
+    if (!storage || !path) {
+        SDL_SetError("INI_LoadStorage: invalid arguments");
+        return NULL;
+    }
+    if (!SDL_StorageReady(storage)) {
+        SDL_SetError("INI_LoadStorage: storage is not ready");
+        return NULL;
+    }
+
+    Uint64 size = 0;
+    if (!SDL_GetStorageFileSize(storage, path, &size)) {
+        return NULL; // SDL_GetError() already set
+    }
+    if (size >= SDL_SIZE_MAX) {
+        SDL_SetError("INI_LoadStorage: file is too large");
+        return NULL;
+    }
+
+    char* data = (char*)SDL_malloc((size_t)size + 1);
+    if (!data) {
+        return NULL; // SDL_OutOfMemory() already set
+    }
+    if (size > 0 && !SDL_ReadStorageFile(storage, path, data, size)) {
+        SDL_free(data);
+        return NULL;
+    }
+
+    SDL_ini* ini = INI_Load_IO(SDL_IOFromConstMem(data, (size_t)size), true);
+    SDL_free(data);
+    return ini;
+}
+
+bool INI_SaveStorage(SDL_ini* ini, SDL_Storage* storage, const char* path) {
+    if (!ini || !storage || !path) {
+        return SDL_SetError("INI_SaveStorage: invalid arguments");
+    }
+    if (!SDL_StorageReady(storage)) {
+        return SDL_SetError("INI_SaveStorage: storage is not ready");
+    }
+
+    char* text = INI_SaveString(ini);
+    if (!text) {
+        return false;
+    }
+    bool result = SDL_WriteStorageFile(storage, path, text, SDL_strlen(text));
+    SDL_free(text);
+    if (result) {
+        ini->dirty = false;
+    }
+    return result;
+}
+
+// Build "<pref path><file>"; the result must be freed with SDL_free().
+static char* INI__pref_file(const char* org, const char* app, const char* file) {
+    char* pref = SDL_GetPrefPath(org, app);
+    if (!pref) {
+        return NULL; // SDL_GetError() already set
+    }
+    char* path = NULL;
+    if (SDL_asprintf(&path, "%s%s", pref, file) < 0) {
+        path = NULL;
+    }
+    SDL_free(pref);
+    return path;
+}
+
+SDL_ini* INI_LoadPref(const char* org, const char* app, const char* file) {
+    if (!file) {
+        SDL_SetError("INI_LoadPref: file is NULL");
+        return NULL;
+    }
+    char* path = INI__pref_file(org, app, file);
+    if (!path) {
+        return NULL;
+    }
+    SDL_ini* ini = INI_Load(path);
+    SDL_free(path);
+    return ini;
+}
+
+bool INI_SavePref(SDL_ini* ini, const char* org, const char* app, const char* file) {
+    if (!ini || !file) {
+        return SDL_SetError("INI_SavePref: invalid arguments");
+    }
+    char* path = INI__pref_file(org, app, file);
+    if (!path) {
+        return false;
+    }
+    bool result = INI_Save(ini, path);
+    SDL_free(path);
+    return result;
 }
 
 SDL_ini* INI_Clone(const SDL_ini* ini) {
