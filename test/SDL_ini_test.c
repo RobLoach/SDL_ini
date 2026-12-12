@@ -1071,6 +1071,302 @@ static int SDLCALL test_comment_types(void* arg) {
     return TEST_COMPLETED;
 }
 
+/* Check that saving ini produces exactly the expected text. */
+static void check_saved(SDL_ini* ini, const char* expected, const char* msg) {
+    char* output = INI_SaveString(ini);
+    TEST_STR(output, expected, msg);
+    SDL_free(output);
+}
+
+/* Check that INI_GetComment returns the expected text, or NULL. */
+static void check_comment(const SDL_ini* ini, const char* section, const char* key, const char* expected, const char* msg) {
+    char* comment = INI_GetComment(ini, section, key);
+    if (expected) {
+        TEST_STR(comment, expected, msg);
+    }
+    else {
+        TEST(comment == NULL, msg);
+    }
+    SDL_free(comment);
+}
+
+static int SDLCALL test_set_comment_key(void* arg) {
+    (void)arg;
+    SDL_ini* ini = INI_LoadString(
+        "[Video]\n"
+        "; Old width comment\n"
+        "# second line\n"
+        "width = 1920\n"
+        "; height comment\n"
+        "\n"
+        "height = 1080\n");
+    TEST(ini != NULL, "load INI with key comments");
+    if (!ini) {
+        return TEST_COMPLETED;
+    }
+
+    check_comment(ini, "Video", "width", "Old width comment\nsecond line", "get loaded comment block");
+    check_comment(ini, "video", "WIDTH", "Old width comment\nsecond line", "get comment is case-insensitive");
+    check_comment(ini, "Video", "height", NULL, "blank line breaks the block");
+
+    // Replace an existing block.
+    TEST(INI_SetComment(ini, "Video", "width", "Screen width") == true, "replace comment above key");
+    check_saved(ini, "[Video]\n"
+                     "; Screen width\n"
+                     "width = 1920\n"
+                     "; height comment\n"
+                     "\n"
+                     "height = 1080\n",
+                "replaced comment saves");
+
+    // Add a comment where there was none; the block past the blank line stays.
+    TEST(INI_SetComment(ini, "Video", "height", "Screen height") == true, "add comment above key");
+    check_saved(ini, "[Video]\n"
+                     "; Screen width\n"
+                     "width = 1920\n"
+                     "; height comment\n"
+                     "\n"
+                     "; Screen height\n"
+                     "height = 1080\n",
+                "added comment saves");
+
+    // Remove with NULL and with "".
+    TEST(INI_SetComment(ini, "Video", "width", NULL) == true, "remove comment with NULL");
+    TEST(INI_SetComment(ini, "Video", "height", "") == true, "remove comment with empty string");
+    check_saved(ini, "[Video]\n"
+                     "width = 1920\n"
+                     "; height comment\n"
+                     "\n"
+                     "height = 1080\n",
+                "removed comments save");
+    check_comment(ini, "Video", "width", NULL, "no comment after removal");
+
+    // A comment on a key set in code.
+    SDL_ini* created = INI_Create();
+    INI_SetString(created, NULL, "title", "My Game");
+    INI_SetInt(created, "Audio", "volume", 75);
+    TEST(INI_SetComment(created, NULL, "title", "The window title") == true, "comment on global key");
+    TEST(INI_SetComment(created, "Audio", "volume", "From 0 to 100") == true, "comment on section key");
+    check_saved(created, "; The window title\n"
+                         "title = My Game\n"
+                         "\n"
+                         "[Audio]\n"
+                         "; From 0 to 100\n"
+                         "volume = 75\n",
+                "comments on created keys save");
+    // Without a blank line between them, the section comment is the first key's comment.
+    check_comment(created, "Audio", NULL, "From 0 to 100", "section comment shares the first key's block");
+    INI_Destroy(created);
+
+    INI_Destroy(ini);
+    return TEST_COMPLETED;
+}
+
+static int SDLCALL test_set_comment_section(void* arg) {
+    (void)arg;
+    SDL_ini* ini = INI_LoadString(
+        "; File header\n"
+        "\n"
+        "app = MyApp\n"
+        "\n"
+        "[Video]\n"
+        "; Video settings\n"
+        "\n"
+        "width = 1920\n");
+    TEST(ini != NULL, "load INI with section comments");
+    if (!ini) {
+        return TEST_COMPLETED;
+    }
+
+    check_comment(ini, NULL, NULL, "File header", "get file-top comment");
+    check_comment(ini, "", NULL, "File header", "empty section name is global");
+    check_comment(ini, "Video", NULL, "Video settings", "get section-top comment");
+    check_comment(ini, "Video", "width", NULL, "section comment is not the key comment");
+
+    TEST(INI_SetComment(ini, NULL, NULL, "Settings file") == true, "replace file-top comment");
+    TEST(INI_SetComment(ini, "Video", NULL, "Display options") == true, "replace section-top comment");
+    check_saved(ini, "; Settings file\n"
+                     "\n"
+                     "app = MyApp\n"
+                     "\n"
+                     "[Video]\n"
+                     "; Display options\n"
+                     "\n"
+                     "width = 1920\n",
+                "replaced section comments save");
+
+    // Creates the section when it doesn't exist.
+    TEST(INI_SetComment(ini, "Audio", NULL, "Sound options") == true, "comment creates section");
+    INI_SetInt(ini, "Audio", "volume", 75);
+    check_saved(ini, "; Settings file\n"
+                     "\n"
+                     "app = MyApp\n"
+                     "\n"
+                     "[Video]\n"
+                     "; Display options\n"
+                     "\n"
+                     "width = 1920\n"
+                     "\n"
+                     "[Audio]\n"
+                     "; Sound options\n"
+                     "volume = 75\n",
+                "created section with comment saves");
+
+    // Removing from a missing section is a no-op that doesn't create it.
+    TEST(INI_SetComment(ini, "Missing", NULL, NULL) == true, "remove from missing section succeeds");
+    TEST(INI_GetSectionCount(ini) == 3, "removing does not create a section");
+
+    TEST(INI_SetComment(ini, NULL, NULL, NULL) == true, "remove file-top comment");
+    TEST(INI_SetComment(ini, "Video", NULL, "") == true, "remove section-top comment");
+    check_comment(ini, NULL, NULL, NULL, "no file-top comment after removal");
+    check_saved(ini, "\n"
+                     "app = MyApp\n"
+                     "\n"
+                     "[Video]\n"
+                     "\n"
+                     "width = 1920\n"
+                     "\n"
+                     "[Audio]\n"
+                     "; Sound options\n"
+                     "volume = 75\n",
+                "removed section comments save");
+    INI_Destroy(ini);
+
+    // A file-top comment on a fresh INI.
+    ini = INI_Create();
+    TEST(INI_SetComment(ini, NULL, NULL, "Header") == true, "file-top comment on empty INI");
+    INI_SetString(ini, NULL, "a", "1");
+    check_saved(ini, "; Header\na = 1\n", "file-top comment on empty INI saves");
+    INI_Destroy(ini);
+
+    return TEST_COMPLETED;
+}
+
+static int SDLCALL test_set_comment_multiline(void* arg) {
+    (void)arg;
+    SDL_ini* ini = INI_Create();
+    INI_SetString(ini, "Sec", "key", "value");
+
+    TEST(INI_SetComment(ini, "Sec", "key", "First\n\nThird  \r\n; raw\r# hash\n") == true, "set multi-line comment");
+    const char* expected =
+        "[Sec]\n"
+        "; First\n"
+        ";\n"
+        "; Third\n"
+        "; raw\n"
+        "# hash\n"
+        "key = value\n";
+    check_saved(ini, expected, "multi-line comment saves");
+    check_comment(ini, "Sec", "key", "First\n\nThird\nraw\nhash", "get multi-line comment");
+
+    // Comments can't inject sections or keys.
+    TEST(INI_SetComment(ini, "Sec", "key", "x\n[Evil]\r\nevil = 1\rk=v") == true, "set comment with INI syntax");
+    char* output = INI_SaveString(ini);
+    TEST(output != NULL, "save comment with INI syntax");
+    if (output) {
+        TEST_STR(output, "[Sec]\n"
+                         "; x\n"
+                         "; [Evil]\n"
+                         "; evil = 1\n"
+                         "; k=v\n"
+                         "key = value\n",
+                 "INI syntax in comments is commented out");
+
+        // Reload and check the comments round-trip.
+        SDL_ini* loaded = INI_LoadString(output);
+        TEST(loaded != NULL, "reload commented INI");
+        if (loaded) {
+            TEST(INI_GetSectionCount(loaded) == 1, "no injected section");
+            TEST(INI_GetKeyCount(loaded, "Sec") == 1, "no injected keys");
+            check_comment(loaded, "Sec", "key", "x\n[Evil]\nevil = 1\nk=v", "reloaded key comment");
+            INI_Destroy(loaded);
+        }
+        SDL_free(output);
+    }
+    INI_Destroy(ini);
+
+    // Round-trip through a CRLF file.
+    ini = INI_LoadString("[Sec]\r\nkey = value\r\n");
+    TEST(ini != NULL, "load CRLF INI");
+    if (ini) {
+        TEST(INI_SetComment(ini, "Sec", "key", "one\r\ntwo") == true, "set comment on CRLF INI");
+        check_saved(ini, "[Sec]\r\n; one\r\n; two\r\nkey = value\r\n", "CRLF comment saves");
+        INI_Destroy(ini);
+    }
+
+    return TEST_COMPLETED;
+}
+
+static int SDLCALL test_set_comment_errors(void* arg) {
+    (void)arg;
+    SDL_ini* ini = INI_Create();
+    INI_SetString(ini, "Sec", "key", "value");
+
+    // Missing key or section.
+    SDL_ClearError();
+    TEST(INI_SetComment(ini, "Sec", "missing", "text") == false, "missing key returns false");
+    TEST(SDL_GetError()[0] != '\0', "missing key sets an error");
+    SDL_ClearError();
+    TEST(INI_SetComment(ini, "Nope", "key", "text") == false, "missing section with key returns false");
+    TEST(SDL_GetError()[0] != '\0', "missing section with key sets an error");
+    TEST(INI_GetSectionCount(ini) == 1, "missing key does not create a section");
+    check_comment(ini, "Sec", "missing", NULL, "get missing key is NULL");
+    check_comment(ini, "Nope", NULL, NULL, "get missing section is NULL");
+    check_comment(ini, "Sec", "key", NULL, "get key without comment is NULL");
+
+    // NULL arguments.
+    SDL_ClearError();
+    TEST(INI_SetComment(NULL, "Sec", "key", "text") == false, "SetComment NULL ini returns false");
+    TEST(SDL_GetError()[0] != '\0', "SetComment NULL ini sets an error");
+    TEST(INI_GetComment(NULL, "Sec", "key") == NULL, "GetComment NULL ini returns NULL");
+
+    // Invalid section names are rejected when creating a section.
+    SDL_ClearError();
+    TEST(INI_SetComment(ini, "bad]name", NULL, "text") == false, "invalid section name returns false");
+    TEST(SDL_GetError()[0] != '\0', "invalid section name sets an error");
+
+    INI_Destroy(ini);
+    return TEST_COMPLETED;
+}
+
+static int SDLCALL test_set_comment_dirty(void* arg) {
+    (void)arg;
+    SDL_ini* ini = INI_LoadString("[Sec]\n; note\nkey = value\n");
+    TEST(ini != NULL, "load INI");
+    if (!ini) {
+        return TEST_COMPLETED;
+    }
+    TEST(INI_IsDirty(ini) == false, "loaded INI is clean");
+
+    TEST(INI_SetComment(ini, "Sec", "key", "note") == true, "set unchanged comment");
+    TEST(INI_IsDirty(ini) == false, "unchanged comment leaves INI clean");
+    TEST(INI_SetComment(ini, "Sec", "missing", "note") == false, "set comment on missing key");
+    TEST(INI_IsDirty(ini) == false, "failed set leaves INI clean");
+
+    TEST(INI_SetComment(ini, "Sec", "key", "changed") == true, "change comment");
+    TEST(INI_IsDirty(ini) == true, "changed comment marks dirty");
+    INI_SetDirty(ini, false);
+
+    TEST(INI_SetComment(ini, "Sec", "key", NULL) == true, "remove comment");
+    TEST(INI_IsDirty(ini) == true, "removed comment marks dirty");
+    INI_SetDirty(ini, false);
+
+    TEST(INI_SetComment(ini, "Sec", "key", NULL) == true, "remove missing comment");
+    TEST(INI_IsDirty(ini) == false, "removing nothing leaves INI clean");
+
+    // Section comments.
+    TEST(INI_SetComment(ini, "Missing", NULL, NULL) == true, "remove comment from missing section");
+    TEST(INI_IsDirty(ini) == false, "removing from a missing section leaves INI clean");
+    TEST(INI_SetComment(ini, "Sec", NULL, "header") == true, "add section comment");
+    TEST(INI_IsDirty(ini) == true, "added section comment marks dirty");
+    INI_SetDirty(ini, false);
+    TEST(INI_SetComment(ini, "Sec", NULL, "header\n") == true, "set unchanged section comment");
+    TEST(INI_IsDirty(ini) == false, "unchanged section comment leaves INI clean");
+
+    INI_Destroy(ini);
+    return TEST_COMPLETED;
+}
+
 static int SDLCALL test_null_section(void* arg) {
     (void)arg;
     SDL_ini* ini = INI_Create();
@@ -1804,6 +2100,11 @@ static const SDLTest_TestCaseReference* iniTestCases[] = {
     CASE(test_duplicate_keys, "Duplicate keys collapse to last"),
     CASE(test_comment_preservation, "Comments and blanks round-trip"),
     CASE(test_comment_types, "Both ; and # comment styles"),
+    CASE(test_set_comment_key, "Set/get comments above keys"),
+    CASE(test_set_comment_section, "Set/get section and file comments"),
+    CASE(test_set_comment_multiline, "Multi-line comments and injection"),
+    CASE(test_set_comment_errors, "Comment error handling"),
+    CASE(test_set_comment_dirty, "Comment dirty flag tracking"),
     CASE(test_null_section, "NULL/global section handling"),
     CASE(test_has_key, "INI_HasKey"),
     CASE(test_has_section, "INI_HasSection"),
