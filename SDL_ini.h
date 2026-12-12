@@ -141,9 +141,13 @@ SDL_ini* INI_LoadString(const char* text);
 /**
  * Save an INI object to an SDL_IOStream.
  *
+ * On success the dirty flag is cleared. If any write fails, or closing the
+ * stream fails when `closeio` is true, this returns false and the dirty
+ * flag is left unchanged.
+ *
  * \param ini the SDL_ini to write.
  * \param dst the SDL_IOStream to write to.
- * \param closeio if true, the stream is closed after writing.
+ * \param closeio if true, the stream is closed after writing (even on failure).
  * \returns true on success or false on failure; call SDL_GetError() for more information.
  * \see INI_Load_IO()
  * \see INI_Save()
@@ -152,6 +156,8 @@ bool INI_Save_IO(SDL_ini* ini, SDL_IOStream* dst, bool closeio);
 
 /**
  * Save an INI object to a filesystem path.
+ *
+ * On success the dirty flag is cleared; on failure it is left unchanged.
  *
  * \param ini the SDL_ini to write.
  * \param file the path to write to.
@@ -703,7 +709,8 @@ bool INI_SetFRect(SDL_ini* ini, const char* section, const char* key, SDL_FRect 
 bool INI_SetEnum(SDL_ini* ini, const char* section, const char* key, const char* const* names, int value);
 
 /**
- * Check whether the INI has been modified since creation or last load.
+ * Check whether the INI has been modified since creation, last load, or last
+ * successful save.
  *
  * \param ini the SDL_ini to query.
  * \returns true if any key has been set, removed, or a section removed.
@@ -1645,6 +1652,38 @@ SDL_ini* INI_LoadString(const char* text) {
     return INI_Load_IO(SDL_IOFromConstMem(text, SDL_strlen(text)), true);
 }
 
+// Write formatted text to dst, failing on any error or short write.
+static bool INI__printf(SDL_IOStream* dst, SDL_PRINTF_FORMAT_STRING const char* fmt, ...) SDL_PRINTF_VARARG_FUNC(2);
+static bool INI__printf(SDL_IOStream* dst, SDL_PRINTF_FORMAT_STRING const char* fmt, ...) {
+    char* str = NULL;
+    va_list ap;
+    va_start(ap, fmt);
+    int size = SDL_vasprintf(&str, fmt, ap);
+    va_end(ap);
+    if (size < 0) {
+        return false; // SDL_OutOfMemory() already set
+    }
+    size_t written = SDL_WriteIO(dst, str, (size_t)size);
+    SDL_free(str);
+    if (written != (size_t)size) {
+        // SDL_WriteIO clears the error first, so only set one if the stream didn't.
+        const char* err = SDL_GetError();
+        if (!err || err[0] == '\0') {
+            SDL_SetError("INI_Save_IO: short write");
+        }
+        return false;
+    }
+    return true;
+}
+
+// Close dst when requested and report failure, keeping the existing error.
+static bool INI__save_fail(SDL_IOStream* dst, bool closeio) {
+    if (closeio) {
+        SDL_CloseIO(dst);
+    }
+    return false;
+}
+
 bool INI_Save_IO(SDL_ini* ini, SDL_IOStream* dst, bool closeio) {
     if (!ini || !dst) {
         if (closeio && dst) {
@@ -1677,10 +1716,12 @@ bool INI_Save_IO(SDL_ini* ini, SDL_IOStream* dst, bool closeio) {
 
             if (!is_global) {
                 // Add a blank line separator before section headers when needed.
-                if (wrote_any && !last_was_blank) {
-                    SDL_IOprintf(dst, "%s", eol);
+                if (wrote_any && !last_was_blank && !INI__printf(dst, "%s", eol)) {
+                    return INI__save_fail(dst, closeio);
                 }
-                SDL_IOprintf(dst, "[%s]%s", sec->name, eol);
+                if (!INI__printf(dst, "[%s]%s", sec->name, eol)) {
+                    return INI__save_fail(dst, closeio);
+                }
                 last_was_blank = false;
                 wrote_any = true;
             }
@@ -1693,26 +1734,30 @@ bool INI_Save_IO(SDL_ini* ini, SDL_IOStream* dst, bool closeio) {
                         if (INI__needs_quoting(val)) {
                             char* esc = INI__escape(val);
                             if (!esc) {
-                                if (closeio) {
-                                    SDL_CloseIO(dst);
-                                }
-                                return false; // SDL_OutOfMemory() already set
+                                return INI__save_fail(dst, closeio); // SDL_OutOfMemory() already set
                             }
-                            SDL_IOprintf(dst, "%s = \"%s\"%s", item->key, esc, eol);
+                            bool ok = INI__printf(dst, "%s = \"%s\"%s", item->key, esc, eol);
                             SDL_free(esc);
+                            if (!ok) {
+                                return INI__save_fail(dst, closeio);
+                            }
                         }
-                        else {
-                            SDL_IOprintf(dst, "%s = %s%s", item->key, val, eol);
+                        else if (!INI__printf(dst, "%s = %s%s", item->key, val, eol)) {
+                            return INI__save_fail(dst, closeio);
                         }
                         last_was_blank = false;
                         break;
                     }
                     case SDL_INI_ITEM_COMMENT:
-                        SDL_IOprintf(dst, "%s%s", item->comment, eol);
+                        if (!INI__printf(dst, "%s%s", item->comment, eol)) {
+                            return INI__save_fail(dst, closeio);
+                        }
                         last_was_blank = false;
                         break;
                     case SDL_INI_ITEM_BLANK:
-                        SDL_IOprintf(dst, "%s", eol);
+                        if (!INI__printf(dst, "%s", eol)) {
+                            return INI__save_fail(dst, closeio);
+                        }
                         last_was_blank = true;
                         break;
                 }
@@ -1721,10 +1766,9 @@ bool INI_Save_IO(SDL_ini* ini, SDL_IOStream* dst, bool closeio) {
         }
     }
 
-    if (closeio) {
-        if (!SDL_CloseIO(dst)) {
-            return false;
-        }
+    // Only mark clean once every write, and the close (which may flush), succeeded.
+    if (closeio && !SDL_CloseIO(dst)) {
+        return false;
     }
     ini->dirty = false;
     return true;
