@@ -1773,6 +1773,197 @@ static int SDLCALL test_invalid_names(void* arg) {
     return TEST_COMPLETED;
 }
 
+static int SDLCALL test_inline_comments(void* arg) {
+    (void)arg;
+
+    // Inline comments after values are stripped, along with the whitespace before them.
+    const char* ini_text =
+        "global = 1 ; in the global section\n"
+        "[Sec]\n"
+        "volume = 80 ; percent\n"
+        "hashed = 5 # hash comment\n"
+        "tabbed = 6\t; tab before comment\n"
+        "color = #FF0000\n"
+        "red = #FF0000 ; red\n"
+        "name = \"a ; b\" ; note\n"
+        "url = http://x#y\n"
+        "semi = a;b\n"
+        "empty = ; not a comment\n";
+
+    SDL_ini* ini = INI_LoadString(ini_text);
+    TEST(ini != NULL, "parse inline comments");
+    if (ini) {
+        TEST_STR(INI_GetString(ini, NULL, "global", "?"), "1", "inline comment in global section");
+        TEST_STR(INI_GetString(ini, "Sec", "volume", "?"), "80", "; inline comment stripped");
+        TEST(INI_GetInt(ini, "Sec", "volume", 0) == 80, "value with inline comment parses as int");
+        TEST_STR(INI_GetString(ini, "Sec", "hashed", "?"), "5", "# inline comment stripped");
+        TEST_STR(INI_GetString(ini, "Sec", "tabbed", "?"), "6", "tab before inline comment");
+        TEST_STR(INI_GetString(ini, "Sec", "color", "?"), "#FF0000", "leading # is not a comment");
+        TEST_STR(INI_GetString(ini, "Sec", "red", "?"), "#FF0000", "leading # value with inline comment");
+        TEST_STR(INI_GetString(ini, "Sec", "name", "?"), "a ; b", "; inside quotes is not a comment");
+        TEST_STR(INI_GetString(ini, "Sec", "url", "?"), "http://x#y", "# without whitespace is not a comment");
+        TEST_STR(INI_GetString(ini, "Sec", "semi", "?"), "a;b", "; without whitespace is not a comment");
+        TEST_STR(INI_GetString(ini, "Sec", "empty", "?"), "; not a comment", "leading ; in value is not a comment");
+
+        // Inline comments are written back on save.
+        char* output = INI_SaveString(ini);
+        TEST(output != NULL, "save inline comments");
+        if (output) {
+            TEST(SDL_strstr(output, "global = 1 ; in the global section\n") != NULL, "global inline comment saved");
+            TEST(SDL_strstr(output, "volume = 80 ; percent\n") != NULL, "inline comment saved");
+            TEST(SDL_strstr(output, "hashed = 5 # hash comment\n") != NULL, "# inline comment saved");
+            TEST(SDL_strstr(output, "tabbed = 6 ; tab before comment\n") != NULL, "inline comment spacing normalized");
+            TEST(SDL_strstr(output, "name = \"a ; b\" ; note\n") != NULL, "quoted value inline comment saved");
+            TEST(SDL_strstr(output, "url = http://x#y\n") != NULL, "value without comment unchanged");
+
+            // Reloading the output gives the same values and comments.
+            SDL_ini* reloaded = INI_LoadString(output);
+            TEST(reloaded != NULL, "reload inline comments");
+            if (reloaded) {
+                TEST_STR(INI_GetString(reloaded, "Sec", "volume", "?"), "80", "inline comment value round-trip");
+                TEST_STR(INI_GetString(reloaded, "Sec", "name", "?"), "a ; b", "quoted value round-trip");
+                TEST_STR(INI_GetString(reloaded, "Sec", "empty", "?"), "; not a comment", "leading ; value round-trip");
+                char* again = INI_SaveString(reloaded);
+                if (again) {
+                    TEST_STR(again, output, "inline comments are stable across save/reload");
+                    SDL_free(again);
+                }
+                INI_Destroy(reloaded);
+            }
+            SDL_free(output);
+        }
+
+        // Setters on an existing key keep its inline comment.
+        TEST(INI_SetString(ini, "Sec", "volume", "90") == true, "SetString on commented key");
+        TEST(INI_SetInt(ini, "Sec", "hashed", 7) == true, "SetInt on commented key");
+        TEST(INI_SetBoolean(ini, NULL, "global", false) == true, "SetBoolean on commented global key");
+        output = INI_SaveString(ini);
+        if (output) {
+            TEST(SDL_strstr(output, "volume = 90 ; percent\n") != NULL, "SetString keeps inline comment");
+            TEST(SDL_strstr(output, "hashed = 7 # hash comment\n") != NULL, "SetInt keeps inline comment");
+            TEST(SDL_strstr(output, "global = false ; in the global section\n") != NULL, "SetBoolean keeps inline comment");
+            SDL_free(output);
+        }
+
+        // Clones keep inline comments.
+        SDL_ini* clone = INI_Clone(ini);
+        TEST(clone != NULL, "clone with inline comments");
+        if (clone) {
+            output = INI_SaveString(clone);
+            if (output) {
+                TEST(SDL_strstr(output, "volume = 90 ; percent\n") != NULL, "clone keeps inline comment");
+                SDL_free(output);
+            }
+            INI_Destroy(clone);
+        }
+
+        // Removing a commented key frees it cleanly.
+        TEST(INI_RemoveKey(ini, "Sec", "volume") == true, "remove commented key");
+        INI_Destroy(ini);
+    }
+
+    // CRLF input.
+    ini = INI_LoadString("[Sec]\r\nvolume = 80 ; percent\r\nname = \"a # b\" # note\r\n");
+    TEST(ini != NULL, "parse CRLF inline comments");
+    if (ini) {
+        TEST_STR(INI_GetString(ini, "Sec", "volume", "?"), "80", "CRLF inline comment stripped");
+        TEST_STR(INI_GetString(ini, "Sec", "name", "?"), "a # b", "CRLF quoted value with inline comment");
+        char* output = INI_SaveString(ini);
+        if (output) {
+            TEST(SDL_strstr(output, "volume = 80 ; percent\r\n") != NULL, "CRLF inline comment saved");
+            TEST(SDL_strstr(output, "name = \"a # b\" # note\r\n") != NULL, "CRLF quoted inline comment saved");
+            SDL_free(output);
+        }
+        INI_Destroy(ini);
+    }
+
+    // Duplicate keys: the later line's inline comment wins.
+    ini = INI_LoadString("a = 1 ; one\na = 2 ; two\n");
+    TEST(ini != NULL, "parse duplicate commented keys");
+    if (ini) {
+        char* output = INI_SaveString(ini);
+        if (output) {
+            TEST_STR(output, "a = 2 ; two\n", "duplicate key keeps later inline comment");
+            SDL_free(output);
+        }
+        INI_Destroy(ini);
+    }
+    ini = INI_LoadString("a = 1 ; one\na = 2\n");
+    TEST(ini != NULL, "parse duplicate key without later comment");
+    if (ini) {
+        char* output = INI_SaveString(ini);
+        if (output) {
+            TEST_STR(output, "a = 2\n", "duplicate key drops earlier inline comment");
+            SDL_free(output);
+        }
+        INI_Destroy(ini);
+    }
+
+    // An unterminated quote keeps the rest of the line as the value.
+    ini = INI_LoadString("a = \"abc ; def\n");
+    TEST(ini != NULL, "parse unterminated quote");
+    if (ini) {
+        TEST_STR(INI_GetString(ini, NULL, "a", "?"), "\"abc ; def", "unterminated quote has no inline comment");
+        INI_Destroy(ini);
+    }
+
+    // Merge copies inline comments from the source.
+    SDL_ini* a = INI_LoadString("[S]\nk = 1 ; dest\nkeep = 2 ; kept\n");
+    SDL_ini* b = INI_LoadString("[S]\nk = 3 ; src\nkeep = 4\nnew = 5 ; added\n");
+    TEST(a != NULL && b != NULL, "parse merge inputs with inline comments");
+    if (a && b) {
+        TEST(INI_Merge(a, b) == true, "merge with inline comments");
+        char* output = INI_SaveString(a);
+        if (output) {
+            TEST_STR(output, "[S]\nk = 3 ; src\nkeep = 4 ; kept\nnew = 5 ; added\n", "merge inline comments");
+            SDL_free(output);
+        }
+    }
+    INI_Destroy(a);
+    INI_Destroy(b);
+
+    return TEST_COMPLETED;
+}
+
+static int SDLCALL test_inline_comment_quoting(void* arg) {
+    (void)arg;
+
+    // Values containing whitespace followed by ; or # are quoted on save so
+    // they are not mistaken for inline comments when reloaded.
+    const char* values[] = {"a ; b", "a # b", "80 ;percent", "x #y", "a;b", "http://x#y", "#FF0000", "; lead"};
+    SDL_ini* ini = INI_Create();
+    TEST(ini != NULL, "create ini");
+    if (!ini) {
+        return TEST_COMPLETED;
+    }
+    for (int i = 0; i < (int)SDL_arraysize(values); ++i) {
+        char key[16];
+        SDL_snprintf(key, sizeof(key), "k%d", i);
+        INI_SetString(ini, "S", key, values[i]);
+    }
+    char* output = INI_SaveString(ini);
+    TEST(output != NULL, "save values that look like inline comments");
+    if (output) {
+        TEST(SDL_strstr(output, "k0 = \"a ; b\"\n") != NULL, "value with ' ;' is quoted");
+        TEST(SDL_strstr(output, "k1 = \"a # b\"\n") != NULL, "value with ' #' is quoted");
+        TEST(SDL_strstr(output, "k4 = a;b\n") != NULL, "value with ';' alone is not quoted");
+        TEST(SDL_strstr(output, "k5 = http://x#y\n") != NULL, "value with '#' alone is not quoted");
+        SDL_ini* reloaded = INI_LoadString(output);
+        TEST(reloaded != NULL, "reload values that look like inline comments");
+        if (reloaded) {
+            for (int i = 0; i < (int)SDL_arraysize(values); ++i) {
+                char key[16];
+                SDL_snprintf(key, sizeof(key), "k%d", i);
+                TEST_STR(INI_GetString(reloaded, "S", key, "?"), values[i], "value round-trips unchanged");
+            }
+            INI_Destroy(reloaded);
+        }
+        SDL_free(output);
+    }
+    INI_Destroy(ini);
+    return TEST_COMPLETED;
+}
+
 #define CASE(fn, desc)                   \
     &(const SDLTest_TestCaseReference) { \
         fn, #fn, desc, TEST_ENABLED      \
@@ -1820,6 +2011,8 @@ static const SDLTest_TestCaseReference* iniTestCases[] = {
     CASE(test_global_after_named, "Global keys set after named section round-trip"),
     CASE(test_clone_global_after_named, "Clone keeps global keys global"),
     CASE(test_invalid_names, "Reject unsafe key/section names"),
+    CASE(test_inline_comments, "Inline comments after values"),
+    CASE(test_inline_comment_quoting, "Values resembling inline comments are quoted"),
     NULL};
 
 static SDLTest_TestSuiteReference iniSuite = {

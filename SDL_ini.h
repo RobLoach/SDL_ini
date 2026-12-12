@@ -504,6 +504,8 @@ int INI_GetEnum(const SDL_ini* ini, const char* section, const char* key, const 
  * - the key or section name has leading or trailing whitespace (the parser
  *   trims names, so such names could never be read back)
  *
+ * Setting an existing key keeps its inline comment, if it has one.
+ *
  * \param ini the SDL_ini to modify.
  * \param section section name (NULL or "" for the global section).
  * \param key the key to set.
@@ -830,7 +832,8 @@ void INI_EnumerateKeys(const SDL_ini* ini, const char* section, INI_EnumerateKey
  * Merge all sections and keys from src into dest.
  *
  * Duplicate keys in dest are overwritten by the values from src.
- * Sections that exist only in src are created in dest.
+ * Sections that exist only in src are created in dest. Inline comments on
+ * src entries are copied, replacing any inline comment on the dest entry.
  *
  * \param dest the destination SDL_ini.
  * \param src the source SDL_ini to merge from.
@@ -973,7 +976,7 @@ typedef struct SDL_ini_item {
     SDL_ini_item_type type;
     char* key; /* When the entry is a SDL_INI_ITEM_ENTRY, includes the key. */
     char* value; /* When the entry is a SDL_INI_ITEM_ENTRY, provides the value. */
-    char* comment; /* When the entry is a SDL_INI_ITEM_COMMENT, this includes the full text, including ; or # prefix. */
+    char* comment; /* When the entry is a SDL_INI_ITEM_COMMENT, this includes the full text, including ; or # prefix. For a SDL_INI_ITEM_ENTRY, the optional inline comment after the value, including its ; or # prefix, or NULL. */
 } SDL_ini_item;
 
 /**
@@ -1204,8 +1207,9 @@ static char* INI__escape(const char* s) {
 /**
  * Checks if the value needs to be wrapped in double quotes when serializing.
  *
- * Empty string, leading/trailing whitespace, or any character must be
- * escaped (", backslash, newline, carriage return, tab).
+ * Empty string, leading/trailing whitespace, any character that must be
+ * escaped (", backslash, newline, carriage return, tab), or whitespace
+ * followed by ; or # (which would otherwise start an inline comment).
  *
  * \returns true if the value needs to be wrapped in double quotes.
  *
@@ -1227,8 +1231,52 @@ static bool INI__needs_quoting(const char* s) {
             *p == '\n' || *p == '\r' || *p == '\t') {
             return true;
         }
+        if (*p == ' ' && (p[1] == ';' || p[1] == '#')) {
+            return true;
+        }
     }
     return false;
+}
+
+/**
+ * Find the start of an inline comment in a trimmed value.
+ *
+ * An inline comment starts at a ; or # that is preceded by whitespace, is not
+ * the first character of the value, and is outside a quoted value. A value
+ * starting with a double quote is quoted up to its closing quote, or to the
+ * end of the line if the quote is never closed.
+ *
+ * \returns a pointer to the ; or # that starts the comment, or NULL if there is none.
+ *
+ * \internal
+ */
+static char* INI__find_inline_comment(char* s) {
+    char* p = s;
+    if (*p == '"') {
+        // Skip past the closing quote, honouring escapes.
+        for (char* q = p + 1; *q; ++q) {
+            if (*q == '\\' && q[1] != '\0') {
+                ++q;
+            }
+            else if (*q == '"') {
+                p = q;
+                break;
+            }
+        }
+        if (p == s) {
+            // Unterminated quote: the rest of the line is part of the value.
+            return NULL;
+        }
+    }
+    if (*p == '\0') {
+        return NULL;
+    }
+    for (++p; *p; ++p) {
+        if ((*p == ';' || *p == '#') && (p[-1] == ' ' || p[-1] == '\t')) {
+            return p;
+        }
+    }
+    return NULL;
 }
 
 /**
@@ -1397,6 +1445,7 @@ static void INI__free_section_contents(SDL_ini_section* sec) {
         if (sec->items[i].type == SDL_INI_ITEM_ENTRY) {
             SDL_free(sec->items[i].key);
             SDL_free(sec->items[i].value);
+            SDL_free(sec->items[i].comment);
         }
         else if (sec->items[i].type == SDL_INI_ITEM_COMMENT) {
             SDL_free(sec->items[i].comment);
@@ -1567,7 +1616,15 @@ SDL_ini* INI_Load_IO(SDL_IOStream* src, bool closeio) {
         if (eq) {
             *eq = '\0';
             char* key = INI__trim(trimmed);
-            char* value = INI__unquote(INI__trim(eq + 1));
+            char* value = INI__trim(eq + 1);
+
+            // Split off an inline comment, such as "key = value ; comment".
+            char* inline_comment = INI__find_inline_comment(value);
+            if (inline_comment) {
+                inline_comment[-1] = '\0';
+                value = INI__trim(value);
+            }
+            value = INI__unquote(value);
 
             // Make sure the current section exists.
             SDL_ini_section* sec = INI__get_or_create_section(ini, cur_section);
@@ -1585,7 +1642,9 @@ SDL_ini* INI_Load_IO(SDL_IOStream* src, bool closeio) {
             SDL_ini_item* existing = INI__find_entry(sec, key);
             if (existing) {
                 char* new_value = SDL_strdup(value);
-                if (!new_value) {
+                char* new_comment = inline_comment ? SDL_strdup(inline_comment) : NULL;
+                if (!new_value || (inline_comment && !new_comment)) {
+                    SDL_free(new_value);
                     SDL_OutOfMemory();
                     INI_Destroy(ini);
                     SDL_free(data);
@@ -1593,6 +1652,9 @@ SDL_ini* INI_Load_IO(SDL_IOStream* src, bool closeio) {
                 }
                 SDL_free(existing->value);
                 existing->value = new_value;
+                // The later line wins, including its inline comment (or lack of one).
+                SDL_free(existing->comment);
+                existing->comment = new_comment;
                 line = next;
                 line_number++;
                 continue;
@@ -1609,9 +1671,11 @@ SDL_ini* INI_Load_IO(SDL_IOStream* src, bool closeio) {
             item->type = SDL_INI_ITEM_ENTRY;
             item->key = SDL_strdup(key);
             item->value = SDL_strdup(value);
-            if (!item->key || !item->value) {
+            item->comment = inline_comment ? SDL_strdup(inline_comment) : NULL;
+            if (!item->key || !item->value || (inline_comment && !item->comment)) {
                 SDL_free(item->key);
                 SDL_free(item->value);
+                SDL_free(item->comment);
                 SDL_OutOfMemory();
                 INI_Destroy(ini);
                 SDL_free(data);
@@ -1698,12 +1762,16 @@ bool INI_Save_IO(SDL_ini* ini, SDL_IOStream* dst, bool closeio) {
                                 }
                                 return false; // SDL_OutOfMemory() already set
                             }
-                            SDL_IOprintf(dst, "%s = \"%s\"%s", item->key, esc, eol);
+                            SDL_IOprintf(dst, "%s = \"%s\"", item->key, esc);
                             SDL_free(esc);
                         }
                         else {
-                            SDL_IOprintf(dst, "%s = %s%s", item->key, val, eol);
+                            SDL_IOprintf(dst, "%s = %s", item->key, val);
                         }
+                        if (item->comment) {
+                            SDL_IOprintf(dst, " %s", item->comment);
+                        }
+                        SDL_IOprintf(dst, "%s", eol);
                         last_was_blank = false;
                         break;
                     }
@@ -2354,6 +2422,7 @@ bool INI_RemoveKey(SDL_ini* ini, const char* section, const char* key) {
             SDL_strcasecmp(sec->items[i].key, key) == 0) {
             SDL_free(sec->items[i].key);
             SDL_free(sec->items[i].value);
+            SDL_free(sec->items[i].comment);
             // Shift remaining items down to preserve order.
             SDL_memmove(&sec->items[i], &sec->items[i + 1], (size_t)(sec->item_count - 1 - i) * sizeof(sec->items[0]));
             sec->item_count--;
@@ -2418,6 +2487,16 @@ bool INI_Merge(SDL_ini* dest, const SDL_ini* src) {
             if (sec->items[i].type == SDL_INI_ITEM_ENTRY) {
                 if (!INI_SetString(dest, sec->name, sec->items[i].key, sec->items[i].value)) {
                     return false;
+                }
+                // Copy the inline comment, if the source entry has one.
+                if (sec->items[i].comment) {
+                    SDL_ini_item* item = INI__find_entry(INI__find_section(dest, sec->name), sec->items[i].key);
+                    char* comment = SDL_strdup(sec->items[i].comment);
+                    if (!comment) {
+                        return SDL_OutOfMemory();
+                    }
+                    SDL_free(item->comment);
+                    item->comment = comment;
                 }
             }
         }

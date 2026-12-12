@@ -8,7 +8,7 @@ A lightweight, single-header C library for reading and writing **INI configurati
 - **Pure SDL3**: Uses only SDL3 APIs (`SDL_malloc`, `SDL_IOStream`, `SDL_asprintf`, etc)
 - **Typed Properties**: `String`, `Int`, `Float`, `Double`, `Boolean`
 - **Case-Insensitive**: Section and key lookups can be any case
-- **Comments**: `#` and `;` comments and blank lines are preserved
+- **Comments**: `#` and `;` comments, inline comments, and blank lines are preserved
 - **Quoted Values**: Values can be wrapped in `"double quotes"` to preserve leading/trailing whitespace
 - **Globals**: A `NULL` section appears before the first `[section]`
 - **Enumeration**: Iterate through sections and keys with callbacks
@@ -178,7 +178,7 @@ app_name = My Application
 
 [Display]
 ; Values can optionally be double-quoted
-width = 1920
+width = 1920 ; Inline comments can follow a value
 title = "  My Game  "
 
 [Flags]
@@ -189,15 +189,17 @@ vsync = off
 - **Sections** are delimited by `[name]`
 - **Keys** are separated from values by `=`
 - **Comments** begin with `;` or `#`
-- **Quoted values** — surrounding `"double quotes"` are stripped on load and added on save when the value contains leading/trailing whitespace, is empty, or contains a character that needs escaping
+- **Inline comments** start at a `;` or `#` that follows whitespace, is not the first character of the value, and is outside a quoted value: `volume = 80 ; percent` reads `80`, while `color = #FF0000` and `url = http://x#y` are unchanged, and `name = "a ; b" ; note` reads `a ; b`. They are kept with the key and written back as `key = value ; comment`
+- **Quoted values** — surrounding `"double quotes"` are stripped on load and added on save when the value contains leading/trailing whitespace, is empty, contains a character that needs escaping, or contains a space followed by `;` or `#`
 - **Escape sequences** — inside quoted values, `\n`, `\r`, `\t`, `\\` and `\"` are decoded on load (unknown escapes keep the character literally), and the same sequences are written on save
 - **Lookups** are case-insensitive for both section names and keys
 
 ### Format Notes / Limitations
 
 - Lines without an `=` (that aren't a section or comment) are silently dropped
-- Inline comments are not supported: `key = value ; note` stores `value ; note` as the value
-- `INI_Merge()` copies only key/value entries; comments and blank lines from the source are dropped
+- To store a value containing whitespace followed by `;` or `#`, wrap it in `"double quotes"` (this is done automatically on save)
+- Inline comment spacing is normalised to a single space on save
+- `INI_Merge()` copies only key/value entries and their inline comments; other comments and blank lines from the source are dropped
 
 ## Building
 
