@@ -91,6 +91,10 @@ SDL_ini *INI_LoadMultiple(const char **files);
 bool INI_Save_IO(SDL_ini *ini, SDL_IOStream *dst, bool closeio);
 bool INI_Save(SDL_ini *ini, const char *file);
 char *INI_SaveString(SDL_ini *ini);
+SDL_ini *INI_LoadStorage(SDL_Storage *storage, const char *path);
+bool INI_SaveStorage(SDL_ini *ini, SDL_Storage *storage, const char *path);
+SDL_ini *INI_LoadPref(const char *org, const char *app, const char *file);
+bool INI_SavePref(SDL_ini *ini, const char *org, const char *app, const char *file);
 SDL_ini *INI_Clone(const SDL_ini *ini);
 void INI_Destroy(SDL_ini *ini);
 

@@ -1412,6 +1412,139 @@ static int SDLCALL test_save_string(void* arg) {
     return TEST_COMPLETED;
 }
 
+static bool SDLCALL storage_not_ready(void* userdata) {
+    (void)userdata;
+    return false;
+}
+
+static int SDLCALL test_storage(void* arg) {
+    (void)arg;
+    const char* dir = "test_storage/";
+    TEST(SDL_CreateDirectory(dir), "create storage directory");
+    SDL_Storage* storage = SDL_OpenFileStorage(dir);
+    TEST(storage != NULL, "open file storage");
+    if (!storage) {
+        SDL_RemovePath(dir);
+        return TEST_ABORTED;
+    }
+
+    SDL_ini* ini = INI_Create();
+    INI_SetString(ini, NULL, "app", "test");
+    INI_SetString(ini, "Video", "width", "1920");
+    INI_SetInt(ini, "Audio", "volume", 85);
+
+    // NULL arguments.
+    TEST(INI_LoadStorage(NULL, "settings.ini") == NULL, "LoadStorage NULL storage fails");
+    TEST(INI_LoadStorage(storage, NULL) == NULL, "LoadStorage NULL path fails");
+    TEST(!INI_SaveStorage(NULL, storage, "settings.ini"), "SaveStorage NULL ini fails");
+    TEST(!INI_SaveStorage(ini, NULL, "settings.ini"), "SaveStorage NULL storage fails");
+    TEST(!INI_SaveStorage(ini, storage, NULL), "SaveStorage NULL path fails");
+
+    // Missing file.
+    SDL_ClearError();
+    TEST(INI_LoadStorage(storage, "missing.ini") == NULL, "LoadStorage missing file fails");
+    TEST(SDL_GetError()[0] != '\0', "LoadStorage missing file sets an error");
+
+    // A failed write keeps the dirty flag.
+    TEST(!INI_SaveStorage(ini, storage, "no/such/dir/settings.ini"), "SaveStorage into missing directory fails");
+    TEST(INI_IsDirty(ini), "failed SaveStorage keeps dirty flag");
+
+    // Round-trip.
+    TEST(INI_SaveStorage(ini, storage, "settings.ini"), "SaveStorage succeeds");
+    TEST(!INI_IsDirty(ini), "SaveStorage clears dirty flag");
+    INI_Destroy(ini);
+
+    SDL_ini* loaded = INI_LoadStorage(storage, "settings.ini");
+    TEST(loaded != NULL, "LoadStorage succeeds");
+    if (loaded) {
+        TEST_STR(INI_GetString(loaded, NULL, "app", "?"), "test", "global key round-trip");
+        TEST_STR(INI_GetString(loaded, "Video", "width", "?"), "1920", "section key round-trip");
+        TEST(INI_GetInt(loaded, "Audio", "volume", 0) == 85, "int value round-trip");
+        TEST(!INI_IsDirty(loaded), "loaded INI is not dirty");
+        INI_Destroy(loaded);
+    }
+
+    // An empty file loads as an empty INI.
+    TEST(SDL_WriteStorageFile(storage, "empty.ini", "", 0), "write empty file");
+    loaded = INI_LoadStorage(storage, "empty.ini");
+    TEST(loaded != NULL, "LoadStorage empty file succeeds");
+    TEST(INI_GetSectionCount(loaded) == 0, "empty file has no sections");
+    INI_Destroy(loaded);
+
+    SDL_RemoveStoragePath(storage, "settings.ini");
+    SDL_RemoveStoragePath(storage, "empty.ini");
+    SDL_CloseStorage(storage);
+    TEST(SDL_RemovePath(dir), "remove storage directory");
+
+    // Storage that is not ready.
+    SDL_StorageInterface iface;
+    SDL_INIT_INTERFACE(&iface);
+    iface.ready = storage_not_ready;
+    storage = SDL_OpenStorage(&iface, NULL);
+    TEST(storage != NULL, "open custom storage");
+    if (storage) {
+        ini = INI_Create();
+        INI_SetString(ini, "s", "k", "v");
+        TEST(INI_LoadStorage(storage, "settings.ini") == NULL, "LoadStorage fails when not ready");
+        TEST(!INI_SaveStorage(ini, storage, "settings.ini"), "SaveStorage fails when not ready");
+        TEST(INI_IsDirty(ini), "not-ready SaveStorage keeps dirty flag");
+        INI_Destroy(ini);
+        SDL_CloseStorage(storage);
+    }
+
+    return TEST_COMPLETED;
+}
+
+static int SDLCALL test_pref(void* arg) {
+    (void)arg;
+    const char* org = "SDL_ini_test_org";
+    const char* app = "SDL_ini_test_pref";
+
+    SDL_ini* ini = INI_Create();
+    INI_SetString(ini, "Video", "width", "1920");
+
+    // NULL arguments.
+    TEST(INI_LoadPref(org, app, NULL) == NULL, "LoadPref NULL file fails");
+    TEST(!INI_SavePref(NULL, org, app, "settings.ini"), "SavePref NULL ini fails");
+    TEST(!INI_SavePref(ini, org, app, NULL), "SavePref NULL file fails");
+    TEST(INI_LoadPref(org, app, "missing.ini") == NULL, "LoadPref missing file fails");
+
+    // Round-trip.
+    TEST(INI_SavePref(ini, org, app, "settings.ini"), "SavePref succeeds");
+    TEST(!INI_IsDirty(ini), "SavePref clears dirty flag");
+    INI_Destroy(ini);
+
+    SDL_ini* loaded = INI_LoadPref(org, app, "settings.ini");
+    TEST(loaded != NULL, "LoadPref succeeds");
+    TEST_STR(INI_GetString(loaded, "Video", "width", "?"), "1920", "pref round-trip");
+    INI_Destroy(loaded);
+
+    // Clean up the file, the app directory, then the org directory.
+    char* pref = SDL_GetPrefPath(org, app);
+    TEST(pref != NULL, "get pref path");
+    if (pref) {
+        char* file = NULL;
+        if (SDL_asprintf(&file, "%ssettings.ini", pref) >= 0) {
+            TEST(SDL_RemovePath(file), "remove pref file");
+            SDL_free(file);
+        }
+        size_t len = SDL_strlen(pref);
+        for (int level = 0; level < 2; ++level) {
+            // Strip the trailing separator, remove the directory, then go up one.
+            while (len > 0 && (pref[len - 1] == '/' || pref[len - 1] == '\\')) {
+                pref[--len] = '\0';
+            }
+            TEST(SDL_RemovePath(pref), "remove pref directory");
+            while (len > 0 && pref[len - 1] != '/' && pref[len - 1] != '\\') {
+                pref[--len] = '\0';
+            }
+        }
+        SDL_free(pref);
+    }
+
+    return TEST_COMPLETED;
+}
+
 static int SDLCALL test_loop_utilities(void* arg) {
     (void)arg;
     SDL_ini* ini = INI_Create();
@@ -1680,6 +1813,8 @@ static const SDLTest_TestCaseReference* iniTestCases[] = {
     CASE(test_merge, "Merge INI files"),
     CASE(test_dirty_flag, "Dirty flag tracking"),
     CASE(test_save_string, "INI_SaveString round-trip"),
+    CASE(test_storage, "INI_LoadStorage/INI_SaveStorage round-trip"),
+    CASE(test_pref, "INI_LoadPref/INI_SavePref round-trip"),
     CASE(test_loop_utilities, "Index-based loop utilities"),
     CASE(test_clone, "INI_Clone deep copy"),
     CASE(test_global_after_named, "Global keys set after named section round-trip"),
