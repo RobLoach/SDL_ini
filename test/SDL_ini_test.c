@@ -188,6 +188,12 @@ static int SDLCALL test_get_uint32(void* arg) {
     INI_SetString(ini, "Numbers", "text", "abc");
     TEST(INI_GetUint32(ini, "Numbers", "text", 999) == 999, "uint32 non-numeric returns default");
 
+    INI_SetString(ini, "Numbers", "junk", "12abc");
+    TEST(INI_GetUint32(ini, "Numbers", "junk", 999) == 999, "uint32 with trailing junk returns default");
+
+    INI_SetString(ini, "Numbers", "huge", "99999999999999999999");
+    TEST(INI_GetUint32(ini, "Numbers", "huge", 999) == 999, "uint32 Sint64 overflow returns default");
+
     TEST(INI_GetUint32(ini, "Numbers", "missing", 5) == 5, "uint32 missing key returns default");
 
     INI_Destroy(ini);
@@ -215,6 +221,8 @@ static int SDLCALL test_set_get_float(void* arg) {
     TEST(INI_GetFloat(ini, "Physics", "junk", -1.0f) == -1.0f, "float with trailing junk returns default");
     INI_SetString(ini, "Physics", "huge", "1e999");
     TEST(INI_GetFloat(ini, "Physics", "huge", -1.0f) == -1.0f, "float overflow returns default");
+    INI_SetString(ini, "Physics", "toobig", "1e300");
+    TEST(INI_GetFloat(ini, "Physics", "toobig", -1.0f) == -1.0f, "float out of float range returns default");
     INI_SetString(ini, "Physics", "spaced", " 2.5 ");
     TEST(INI_GetFloat(ini, "Physics", "spaced", 0.0f) == 2.5f, "float with surrounding whitespace");
 

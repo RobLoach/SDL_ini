@@ -317,7 +317,7 @@ Uint32 INI_GetUint32(const SDL_ini* ini, const char* section, const char* key, U
 /**
  * Get a floating-point value from the INI.
  *
- * Values with trailing characters, or that overflow a double, return
+ * Values with trailing characters, or that overflow a float, return
  * default_value.
  *
  * \param ini the SDL_ini to query.
@@ -2065,7 +2065,15 @@ double INI_GetDouble(const SDL_ini* ini, const char* section, const char* key, d
 }
 
 float INI_GetFloat(const SDL_ini* ini, const char* section, const char* key, float default_value) {
-    return (float)INI_GetDouble(ini, section, key, (double)default_value);
+    double val;
+    if (!INI__parse_double(INI_GetString(ini, section, key, NULL), &val)) {
+        return default_value;
+    }
+    // Finite values beyond the float range would be undefined to convert.
+    if (!SDL_isinf(val) && SDL_fabs(val) > 3.40282346638528859812e+38) {
+        return default_value;
+    }
+    return (float)val;
 }
 
 bool INI_GetBoolean(const SDL_ini* ini, const char* section, const char* key, bool default_value) {
